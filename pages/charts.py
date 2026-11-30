@@ -519,20 +519,41 @@ def _get_datasets() -> list[str]:
         session.close()
 
 
-def _search_genes(search: str) -> list[str]:
-    """Return up to 50 gene names matching the search prefix.
+def _search_genes(
+    search: str,
+    bioproject: str | None,
+) -> list[str]:
+    """Return genes with expression data for the selected dataset."""
 
-    All datasets share the same Ensembl annotation, so no dataset filter is
-    needed. Querying the gene table directly avoids an expensive join against
-    the 21M-row sample_gene table.
-    """
+    if not bioproject:
+        return []
+
     session = SessionLocal()
     try:
-        query = session.query(Gene.gene_name).filter(Gene.gene_name.isnot(None))
+        query = (
+            session.query(Gene.gene_name)
+            .join(SampleGene, SampleGene.gene_id == Gene.id)
+            .join(Sample, Sample.id == SampleGene.sample_id)
+            .join(Dataset, Dataset.id == Sample.dataset_id)
+            .filter(
+                Dataset.bioproject == bioproject,
+                Gene.gene_name.isnot(None),
+            )
+        )
+
         if search:
-            query = query.filter(Gene.gene_name.ilike(f"{search}%"))
+            query = query.filter(
+                Gene.gene_name.ilike(f"{search}%")
+            )
+
         return [
-            r[0] for r in query.order_by(Gene.gene_name).limit(_GENE_SEARCH_LIMIT).all()
+            row[0]
+            for row in (
+                query.distinct()
+                .order_by(Gene.gene_name)
+                .limit(_GENE_SEARCH_LIMIT)
+                .all()
+            )
         ]
     finally:
         session.close()
@@ -1809,30 +1830,24 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 @callback(
     Output("gene-select", "options"),
     Input("gene-select", "search_value"),
+    Input("dataset-selected", "data"),
     State("gene-select", "value"),
-    State("url", "search"),
 )
-def filter_gene_options(search, current_gene, url_search):
-    """Return matching genes while keeping the selected gene visible.
+def filter_gene_options(search, bioproject, current_gene):
+    """Return searchable genes associated with the selected dataset."""
 
-    The gene supplied in the URL is also included so that a gene selected
-    from the landing-page search remains visible in the dropdown when the
-    charts page loads.
-    """
-    genes = _search_genes(search or "")
+    genes = _search_genes(search or "", bioproject)
 
-    url_gene = _resolve_url_gene(url_search)
+    # Keep the current selection if it exists in the selected dataset.
+    if current_gene and current_gene in genes:
+        genes = [current_gene] + [
+            gene for gene in genes if gene != current_gene
+        ]
 
-    genes_to_keep = []
-    if current_gene:
-        genes_to_keep.append(current_gene)
-
-    if url_gene and url_gene not in genes_to_keep:
-        genes_to_keep.append(url_gene)
-
-    genes = genes_to_keep + [gene for gene in genes if gene not in genes_to_keep]
-
-    return [{"label": gene, "value": gene} for gene in genes]
+    return [
+        {"label": gene, "value": gene}
+        for gene in genes
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1840,7 +1855,6 @@ def filter_gene_options(search, current_gene, url_search):
 # gene selection is preserved across dataset changes (except on first load,
 # where a valid ?gene=<name> URL param takes priority)
 # ---------------------------------------------------------------------------
-
 
 @callback(
     Output("gene-select", "value"),
@@ -1859,37 +1873,50 @@ def filter_gene_options(search, current_gene, url_search):
     State("url-gene-applied", "data"),
 )
 def update_selectors(bioproject, current_gene, url_search, url_gene_applied):
-    """Reset group, sample type, sex, and age selections when the dataset
-    changes. The gene selection is handled specially:
+    """Reset plot selectors when the selected dataset changes.
 
-    - On the very first load, a valid ?gene=<name> URL param (from the
-      landing-page search box) takes priority as the default.
-    - On every subsequent dataset change, whatever gene the user currently
-      has selected is preserved, rather than resetting to the first
-      alphabetical gene or re-applying the original URL param.
+    Preserve the current gene if it exists in the selected dataset.
+    Otherwise, select the first available gene.
+
+    On the first load, a valid URL gene takes priority.
     """
+
     if not bioproject:
         return None, [], [], [], [], [], [], [], [], url_gene_applied
 
-    genes = _search_genes("")
+    genes = _search_genes("", bioproject)
+
     genotypes = _get_genotypes(bioproject)
     sample_types = _get_sample_types_for_dataset(bioproject)
     sexes = _get_sexes_for_dataset(bioproject)
     age_range_opts = _get_age_ranges_for_dataset(bioproject)
 
+    # Preserve the current gene if available; otherwise use the first gene.
+    valid_current_gene = (
+        current_gene if current_gene in genes else None
+    )
+
     if not url_gene_applied:
         url_gene = _resolve_url_gene(url_search)
-        default_gene = url_gene or current_gene or (genes[0] if genes else None)
+        default_gene = (
+            url_gene if url_gene in genes
+            else valid_current_gene or (genes[0] if genes else None)
+        )
         gene_applied = True
     else:
-        default_gene = current_gene or (genes[0] if genes else None)
+        default_gene = valid_current_gene or (
+            genes[0] if genes else None
+        )
         gene_applied = url_gene_applied
 
     return (
         default_gene,
         [{"label": g, "value": g} for g in genotypes],
         genotypes,
-        [{"label": _readable_sample_type(st), "value": st} for st in sample_types],
+        [
+            {"label": _readable_sample_type(st), "value": st}
+            for st in sample_types
+        ],
         sample_types,
         [{"label": s, "value": s} for s in sexes],
         sexes,
