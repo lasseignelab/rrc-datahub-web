@@ -8,6 +8,7 @@ from urllib.parse import parse_qs
 
 import dash
 import dash_bootstrap_components as dbc
+from numpy import rint
 import pandas as pd
 from dash import (
     Input,
@@ -556,6 +557,25 @@ def _search_genes(
                 .all()
             )
         ]
+    finally:
+        session.close()
+
+def _gene_exists_in_dataset(gene: str, bioproject: str) -> bool:
+    """Check whether a gene is associated with a dataset."""
+    session = SessionLocal()
+    try:
+        return (
+            session.query(Gene.id)
+            .join(SampleGene, SampleGene.gene_id == Gene.id)
+            .join(Sample, Sample.id == SampleGene.sample_id)
+            .join(Dataset, Dataset.id == Sample.dataset_id)
+            .filter(
+                Dataset.bioproject == bioproject,
+                Gene.gene_name == gene,
+            )
+            .first()
+            is not None
+        )
     finally:
         session.close()
 
@@ -1865,7 +1885,6 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 # Callback 2: search value -> gene options (server-side filtered)
 # ---------------------------------------------------------------------------
 
-
 @callback(
     Output("gene-select", "options"),
     Input("gene-select", "search_value"),
@@ -1877,15 +1896,10 @@ def filter_gene_options(search, bioproject, current_gene):
 
     genes = _search_genes(search or "", bioproject)
 
-    # Keep the current selection if it exists in the selected dataset.
     if current_gene:
         genes = [current_gene] + [g for g in genes if g != current_gene]
 
-    return [
-        {"label": gene, "value": gene}
-        for gene in genes
-    ]
-
+    return [{"label": gene, "value": gene} for gene in genes]
 
 
 # ---------------------------------------------------------------------------
@@ -1931,7 +1945,9 @@ def update_selectors(bioproject, current_gene, url_search, url_gene_applied):
 
     # Preserve the current gene if available; otherwise use the first gene.
     valid_current_gene = (
-        current_gene if current_gene in genes else None
+        current_gene
+        if current_gene and _gene_exists_in_dataset(current_gene, bioproject)
+        else None
     )
 
     if not url_gene_applied:
