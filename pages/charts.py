@@ -1333,6 +1333,7 @@ layout = html.Div(
                                     id="dataset-selected",
                                     data=_datasets[0] if _datasets else None,
                                 ),
+                                dcc.Store(id="selected-gene-store", data=None),
                                 dcc.Store(id="url-gene-applied", data=False),
                                 # Datasets a chat link limited the table to
                                 # (None = no limit).
@@ -1877,15 +1878,14 @@ def filter_gene_options(search, bioproject, current_gene):
     genes = _search_genes(search or "", bioproject)
 
     # Keep the current selection if it exists in the selected dataset.
-    if current_gene and current_gene in genes:
-        genes = [current_gene] + [
-            gene for gene in genes if gene != current_gene
-        ]
+    if current_gene:
+        genes = [current_gene] + [g for g in genes if g != current_gene]
 
     return [
         {"label": gene, "value": gene}
         for gene in genes
     ]
+
 
 
 # ---------------------------------------------------------------------------
