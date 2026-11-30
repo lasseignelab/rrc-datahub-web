@@ -1568,11 +1568,11 @@ layout = html.Div(
                                         html.Div(
                                             [
                                                 dbc.Spinner(color="#1F7A4D", size="lg"),
-                                                html.P("Updating chart...", className="mt-2 mb-0"),
+                                                html.P("Updating Plot...", className="mt-2 mb-0"),
                                             ],
                                             id="plot-loading-overlay",
                                             className="plot-loading-overlay",
-                                            style={"display": "none"},
+                                            style={"display": "flex"},
                                         ),
                                         # Text description of the plot, incl.
                                         # the stats result; role=status so
@@ -1999,6 +1999,7 @@ def update_plot(
     add_stats,
     all_group_options,
 ):
+    
     """Query TPM values for the selected gene and render the violin plot."""
     meta = f"{bioproject}_{gene}" if bioproject and gene else ""
     if (
@@ -2040,11 +2041,23 @@ def update_plot(
         palette=stable_palette,
     )
 
+    fig = plot_tpm_violin_plotly(
+        df,
+        group_col="genotype",
+        group_label="Group",
+        group_order=group_order,
+        show_stats=add_stats == "yes",
+        title=f"{gene} expression by group",
+        dataset_accession=bioproject,
+        palette=stable_palette,
+    )
+
     y_min, y_max = _get_tpm_range(bioproject, gene)
     pad = (y_max - y_min) * 0.05 if y_max > y_min else 0.5
     fig.update_layout(yaxis=dict(range=[y_min - pad, y_max + pad]))
 
     caption = _plot_caption(gene, group_order, df, add_stats == "yes")
+
     return fig, meta, caption
 
 def _plot_caption(gene, group_order, df, show_stats):

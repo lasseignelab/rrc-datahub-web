@@ -183,6 +183,11 @@
             ? evt.target.closest("[data-bp]")
             : null;
         if (!btn) { return; }
+        // Show loading overlay immediately when a dataset is selected.
+        var overlay = document.getElementById("plot-loading-overlay");
+        if (overlay) {
+            overlay.style.display = "flex";
+        }
         var table = document.getElementById("dataset-table");
         if (!table) { return; }
         table.querySelectorAll("[data-bp]").forEach(function (b) {
