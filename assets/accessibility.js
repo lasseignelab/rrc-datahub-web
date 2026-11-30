@@ -188,7 +188,10 @@
         if (overlay) {
             overlay.style.display = "flex";
         }
-
+        var tableOverlay = document.getElementById("table-loading-overlay");
+        if (tableOverlay) {
+            tableOverlay.style.display = "flex";
+        }
         var table = document.getElementById("dataset-table");
         if (!table) { return; }
         table.querySelectorAll("[data-bp]").forEach(function (b) {

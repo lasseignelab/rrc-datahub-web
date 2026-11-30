@@ -1616,6 +1616,17 @@ layout = html.Div(
                                             id="tpm-data-table",
                                             **{"aria-label": "TPM expression data"},
                                         ),
+
+                                        # Table overlay belongs INSIDE table-container.
+                                        html.Div(
+                                            [
+                                                dbc.Spinner(color="#1F7A4D", size="lg"),
+                                                html.P("Updating table...", className="mt-2 mb-0"),
+                                            ],
+                                            id="table-loading-overlay",
+                                            className="plot-loading-overlay",
+                                            style={"display": "none"},
+                                        ),
                                     ],
                                     id="table-container",
                                     style={"display": "none"},
@@ -2104,6 +2115,13 @@ def _plot_caption(gene, group_order, df, show_stats):
     Input("plot-sample-type-select", "value"),
     Input("plot-sex-select", "value"),
     Input("plot-age-select", "value"),
+    running=[
+        (
+            Output("table-loading-overlay", "style"),
+            {"display": "flex"},
+            {"display": "none"},
+        )
+    ],
 )
 
 def update_table(
