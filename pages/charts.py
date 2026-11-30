@@ -1589,7 +1589,7 @@ layout = html.Div(
                                         html.Div(
                                             [
                                                 dbc.Spinner(color="#1F7A4D", size="lg"),
-                                                html.P("Updating Plot...", className="mt-2 mb-0"),
+                                                html.P("Updating Plot...", className="loading-message mt-2 mb-0"),
                                             ],
                                             id="plot-loading-overlay",
                                             className="plot-loading-overlay",
@@ -1621,7 +1621,7 @@ layout = html.Div(
                                         html.Div(
                                             [
                                                 dbc.Spinner(color="#1F7A4D", size="lg"),
-                                                html.P("Updating table...", className="mt-2 mb-0"),
+                                                html.P("Updating table...", className="loading-message mt-2 mb-0"),
                                             ],
                                             id="table-loading-overlay",
                                             className="plot-loading-overlay",
