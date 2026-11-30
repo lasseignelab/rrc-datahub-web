@@ -998,7 +998,21 @@ library page
 /* ==========================================================================
 Charts page
 ========================================================================== */
+#plot-container {
+    position: relative;
+}
 
+.plot-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(2px);
+}
 
 
 /* ==========================================================================

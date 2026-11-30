@@ -142,25 +142,22 @@ def _get_all_sexes() -> list[str]:
 
 
 def _get_age_range_bounds() -> tuple[int, int]:
-    """Return the (min, max) age in days from all non-null age_range values.
+    """Return the minimum and maximum age in days."""
 
-    Uses PostgreSQL lower() and upper() to extract the bounds of the NUMRANGE
-    column. Falls back to (0, 365) if no age data exists.
-    """
     session = SessionLocal()
     try:
-        min_val = (
-            session.query(func.min(func.lower(Sample.age_range)))
+        min_val, max_val = (
+            session.query(
+                func.min(func.lower(Sample.age_range)),
+                func.max(func.upper(Sample.age_range)),
+            )
             .filter(Sample.age_range.isnot(None))
-            .scalar()
+            .one()
         )
-        max_val = (
-            session.query(func.max(func.upper(Sample.age_range)))
-            .filter(Sample.age_range.isnot(None))
-            .scalar()
-        )
+
         if min_val is None or max_val is None:
             return 0, 365
+
         return int(min_val), int(max_val)
     finally:
         session.close()
@@ -513,7 +510,11 @@ def _get_datasets() -> list[str]:
     """Return sorted list of bioproject accessions from the database."""
     session = SessionLocal()
     try:
-        rows = session.query(Dataset.bioproject).order_by(Dataset.bioproject).all()
+        rows = (
+            session.query(Dataset.bioproject)
+            .order_by(Dataset.bioproject)
+            .all()
+        )
         return [r[0] for r in rows]
     finally:
         session.close()
@@ -924,7 +925,7 @@ _initial_age_ranges_for_plot: list[dict] = []
 
 if _datasets:
     try:
-        _initial_genes = _search_genes("")
+        _initial_genes = _search_genes("", _datasets[0])
         _initial_genotypes = _get_genotypes(_datasets[0])
         _initial_sample_types_for_plot = _get_sample_types_for_dataset(_datasets[0])
         _initial_sexes_for_plot = _get_sexes_for_dataset(_datasets[0])
@@ -1564,6 +1565,15 @@ layout = html.Div(
                                                 "minHeight": "450px",
                                             },
                                         ),
+                                        html.Div(
+                                            [
+                                                dbc.Spinner(color="#1F7A4D", size="lg"),
+                                                html.P("Updating chart...", className="mt-2 mb-0"),
+                                            ],
+                                            id="plot-loading-overlay",
+                                            className="plot-loading-overlay",
+                                            style={"display": "none"},
+                                        ),
                                         # Text description of the plot, incl.
                                         # the stats result; role=status so
                                         # updates are announced.
@@ -1574,6 +1584,7 @@ layout = html.Div(
                                             ),
                                             className="plot-caption",
                                         ),
+
                                     ],
                                     id="plot-container",
                                 ),
@@ -1666,6 +1677,7 @@ clientside_callback(
     Input("include-unknown-age", "value"),
     Input("url-datasets", "data"),
     State("dataset-selected", "data"),
+
 )
 def filter_datasets(
     selected_names,
@@ -1969,6 +1981,13 @@ def update_selectors(bioproject, current_gene, url_search, url_gene_applied):
     Input("plot-age-select", "value"),
     Input("stat-test", "value"),
     State("group-select", "options"),
+    running=[
+        (
+            Output("plot-loading-overlay", "style"),
+            {"display": "flex"},
+            {"display": "none"},
+        )
+    ],
 )
 def update_plot(
     bioproject,
@@ -2028,7 +2047,6 @@ def update_plot(
     caption = _plot_caption(gene, group_order, df, add_stats == "yes")
     return fig, meta, caption
 
-
 def _plot_caption(gene, group_order, df, show_stats):
     """Describe the plotted data (and stats result) in plain text."""
     n_groups = len(group_order)
@@ -2042,7 +2060,6 @@ def _plot_caption(gene, group_order, df, show_stats):
         # Capitalised so it reads as its own sentence after the description.
         caption += f" {summary[0].upper()}{summary[1:]}."
     return caption
-
 
 # ---------------------------------------------------------------------------
 # Callback 6: gene + groups -> populate accessible data table
