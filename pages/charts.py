@@ -2105,6 +2105,7 @@ def _plot_caption(gene, group_order, df, show_stats):
     Input("plot-sex-select", "value"),
     Input("plot-age-select", "value"),
 )
+
 def update_table(
     bioproject,
     gene,
@@ -2128,13 +2129,17 @@ def update_table(
         or not selected_sexes
         or not selected_age_ranges
     ):
-        return "No data to display. Select a dataset, gene, and groups.", []
+        return (
+            "No data to display. Select a dataset, gene, and groups.",
+            [],
+            {"display": "none"},
+        )
 
     df = _get_tpm_data(
         bioproject, gene, selected_sample_types, selected_sexes, selected_age_ranges
     )
     if df.empty:
-        return "No expression data found for the current selection.", []
+        return "No expression data found for the current selection.", [], {"display": "none"}
 
     df = df[df["genotype"].isin(selected_groups)]
     n_samples = len(df)
