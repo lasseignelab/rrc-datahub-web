@@ -16,8 +16,8 @@ On the Charts page, use the **Dataset Filter** panel to narrow the list by
 scientific name, sex, age range, underlying variant, and sample type. For
 **Age range**, enter a minimum and maximum and choose a unit (days, weeks,
 months, or years). By default, datasets where a characteristic is Not provided or Not applicable are included; uncheck those boxes to exclude them. See [Missing values](#missing-values) for detailed definitions. Tick **Only
-include datasets with matching controls** to keep only datasets that include
-wild-type samples.
+include datasets with matching wild-type samples** to keep only datasets that
+include wild-type samples.
 
 Matching datasets appear in the **Found Dataset(s)** table. Select one with
 the button in the first column.

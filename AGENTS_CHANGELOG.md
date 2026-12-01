@@ -4,6 +4,20 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-11-30
+
+### Issue #63: wild-type glossary definition
+- `content/about/faq.md`: Rewrote the glossary "Wild-type" entry to define it
+  on its own terms (a mouse of a given strain without the genetic
+  modification under investigation) rather than as a generic control, and to
+  note that wild-type animals are healthy controls while other genotypes can
+  also serve as controls. Requested by Cameron McPhail on PR #62.
+- `pages/charts.py`, `content/about/user-guide.md`: Renamed the
+  `require-wildtype` filter label from "Only include datasets with matching
+  controls" to "Only include datasets with matching wild-type samples", since
+  the filter checks for wild-type samples, not controls in general.
+- (Agent: Claude Opus 5.5)
+
 ## 2026-11-25
 
 ### Issues #25 and #42: missing-value terminology
