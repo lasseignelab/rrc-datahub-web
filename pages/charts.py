@@ -947,6 +947,15 @@ if _datasets:
     except SQLAlchemyError as exc:
         log.warning("Could not load initial plot parameter options: %s", exc)
 
+#Bypass Ruff and Flake8 warnings
+_sample_types = _initial_sample_types_for_plot
+sample_type_options = [
+    {
+        "label": _readable_sample_type(st),
+        "value": st,
+    }
+    for st in _sample_types
+]
 
 # ---------------------------------------------------------------------------
 # Layout
@@ -1443,20 +1452,8 @@ layout = html.Div(
                                                 ),
                                                 dcc.Dropdown(
                                                     id="plot-sample-type-select",
-                                                    options=[
-                                                        {
-                                                            "label": _readable_sample_type(
-                                                                st
-                                                            ),
-                                                            "value": st,
-                                                        }
-                                                        for st in (
-                                                            _initial_sample_types_for_plot
-                                                        )
-                                                    ],
-                                                    value=(
-                                                        _initial_sample_types_for_plot
-                                                    ),
+                                                    options=sample_type_options,
+                                                    value=_sample_types,
                                                     multi=True,
                                                 ),
                                             ],
