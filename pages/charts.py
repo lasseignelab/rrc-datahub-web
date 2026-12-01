@@ -27,7 +27,9 @@ from components.page_header import create_page_header
 from components.section_header import section_header
 from components.tpm_violin_plot_plotly import (
     DEFAULT_COLORS,
+    SUBTITLE_SEPARATOR,
     plot_tpm_violin_plotly,
+    stat_result,
     stat_summary,
 )
 from db.connection import SessionLocal
@@ -1527,6 +1529,10 @@ layout = html.Div(
                                 # Filename prefix for downloads — written
                                 # by update_plot, read by JS.
                                 html.Div(id="download-meta", style={"display": "none"}),
+                                # Title and stats lines for the top of the
+                                # CSV download — written by update_table,
+                                # read by JS.
+                                html.Div(id="csv-header", style={"display": "none"}),
                                 html.Figure(
                                     [
                                         dcc.Graph(
@@ -1559,9 +1565,31 @@ layout = html.Div(
                                 html.Div(
                                     [
                                         html.P(id="table-status"),
-                                        html.Table(
-                                            id="tpm-data-table",
-                                            **{"aria-label": "TPM expression data"},
+                                        # Title + subtitle sit outside the
+                                        # scroll box so they stay in view.
+                                        html.Div(id="table-heading"),
+                                        # Wide tables scroll inside this box
+                                        # at narrow widths / 400% zoom (WCAG
+                                        # 1.4.10). Focusable so keyboard users
+                                        # can scroll it.
+                                        html.Div(
+                                            html.Table(
+                                                id="tpm-data-table",
+                                                **{
+                                                    "aria-labelledby": (
+                                                        "table-heading-title"
+                                                    )
+                                                },
+                                            ),
+                                            className="table-scroll",
+                                            tabIndex="0",
+                                            role="region",
+                                            **{
+                                                "aria-label": (
+                                                    "TPM expression table, "
+                                                    "scrolls horizontally"
+                                                )
+                                            },
                                         ),
                                     ],
                                     id="table-container",
@@ -2006,9 +2034,11 @@ def _plot_caption(gene, group_order, df, show_stats):
     """Describe the plotted data (and stats result) in plain text."""
     n_groups = len(group_order)
     group_word = "group" if n_groups == 1 else "groups"
+    # Quoted, because group names can contain commas and semicolons.
+    groups = ", ".join(f'"{g}"' for g in group_order)
     caption = (
         f"Violin plot of log\u2081\u2080(TPM + 1) for {gene} across "
-        f"{n_groups} {group_word}: {', '.join(group_order)}."
+        f"{n_groups} {group_word}: {groups}."
     )
     if show_stats:
         summary = stat_summary(df, "genotype", "TPM", group_order)
@@ -2024,13 +2054,16 @@ def _plot_caption(gene, group_order, df, show_stats):
 
 @callback(
     Output("table-status", "children"),
+    Output("table-heading", "children"),
     Output("tpm-data-table", "children"),
+    Output("csv-header", "children"),
     Input("dataset-selected", "data"),
     Input("gene-select", "value"),
     Input("group-select", "value"),
     Input("plot-sample-type-select", "value"),
     Input("plot-sex-select", "value"),
     Input("plot-age-select", "value"),
+    Input("stat-test", "value"),
 )
 def update_table(
     bioproject,
@@ -2039,6 +2072,7 @@ def update_table(
     selected_sample_types,
     selected_sexes,
     selected_age_ranges,
+    add_stats,
 ):
     """Build a per-genotype summary table of log10(TPM+1) statistics.
 
@@ -2055,17 +2089,15 @@ def update_table(
         or not selected_sexes
         or not selected_age_ranges
     ):
-        return "No data to display. Select a dataset, gene, and groups.", []
+        return "No data to display. Select a dataset, gene, and groups.", [], [], ""
 
     df = _get_tpm_data(
         bioproject, gene, selected_sample_types, selected_sexes, selected_age_ranges
     )
     if df.empty:
-        return "No expression data found for the current selection.", []
+        return "No expression data found for the current selection.", [], [], ""
 
     df = df[df["genotype"].isin(selected_groups)]
-    n_samples = len(df)
-    n_genotypes = df["genotype"].nunique()
 
     df["log_tpm"] = df["TPM"].apply(lambda x: math.log10(x + 1))
     summary = (
@@ -2081,10 +2113,11 @@ def update_table(
         .reset_index()
     )
 
-    return "", [
-        html.Caption(
-            f"{gene} expression — {n_samples} samples, {n_genotypes} group(s)"
-        ),
+    group_order = sorted(df["genotype"].unique())
+    show_stats = add_stats == "yes"
+    csv_header = _csv_header(gene, bioproject, group_order, df, show_stats)
+
+    table = [
         html.Thead(
             html.Tr(
                 [
@@ -2168,3 +2201,62 @@ def update_table(
             ]
         ),
     ]
+    heading = _table_heading(gene, bioproject, group_order, df, show_stats)
+    return "", heading, table, csv_header
+
+
+def _stats_sentence(df, group_order):
+    """Describe the test result as one plain-text sentence (no commas)."""
+    test_name, pval = stat_result(df, "genotype", "TPM", group_order)
+    if test_name is None:
+        return "Statistical test not applicable because 2 or more groups are needed."
+    n_groups = len(group_order)
+    if pval is None:
+        return f"{test_name} test across {n_groups} groups: p-value not computable."
+    return f"{test_name} test across {n_groups} groups: p = {pval:.3g}."
+
+
+def _table_heading(gene, bioproject, group_order, df, show_stats):
+    """Build the table title line plus a smaller subtitle line.
+
+    Mirrors the plot title: e.g. "Pkd2 expression by group" over
+    "Dataset PRJNA1 · 10 samples · 3 groups · Kruskal-Wallis, p=0.0349".
+    The title names the table (aria-labelledby); the subtitle has
+    role=status so a stats change is announced. Kept outside the table's
+    scroll box so it stays visible at 400% zoom.
+    """
+    n_samples = len(df)
+    n_groups = len(group_order)
+    parts = [
+        f"Dataset {bioproject}",
+        f"{n_samples} sample{'' if n_samples == 1 else 's'}",
+        f"{n_groups} group{'' if n_groups == 1 else 's'}",
+    ]
+    if show_stats:
+        summary = stat_summary(df, "genotype", "TPM", group_order)
+        parts.append(f"{summary[0].upper()}{summary[1:]}")
+    return [
+        html.P(
+            f"{gene} expression by group",
+            id="table-heading-title",
+            className="table-title",
+        ),
+        html.P(
+            SUBTITLE_SEPARATOR.join(parts),
+            className="table-subtitle",
+            role="status",
+        ),
+    ]
+
+
+def _csv_header(gene, bioproject, group_order, df, show_stats):
+    """Return the "#" lines for the top of the CSV download.
+
+    A title line plus, with stats on, the stats line. Each starts with "#" so
+    R (comment.char = "#") and pandas (comment="#") skip them, and commas are
+    removed so each line stays in one spreadsheet cell.
+    """
+    lines = [f"Expression of {gene} in dataset {bioproject} as log10(TPM+1) per group"]
+    if show_stats:
+        lines.append(_stats_sentence(df, group_order).rstrip("."))
+    return "\n".join("# " + line.replace(",", "") for line in lines)

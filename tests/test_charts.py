@@ -118,19 +118,79 @@ def test_plot_caption_describes_plot_without_stats():
     """Caption names the gene, group count and groups."""
     caption = charts._plot_caption("Pkd2", ["KO", "WT"], _caption_data(), False)
     assert caption == (
-        "Violin plot of log₁₀(TPM + 1) for Pkd2 across 2 groups: KO, WT."
+        'Violin plot of log₁₀(TPM + 1) for Pkd2 across 2 groups: "KO", "WT".'
     )
 
 
 def test_plot_caption_includes_stats_result():
     """With stats on, the caption carries the same test and p-value as the title."""
     caption = charts._plot_caption("Pkd2", ["KO", "WT"], _caption_data(), True)
-    assert caption.endswith("KO, WT. Mann-Whitney U, p=0.00794.")
+    assert caption.endswith('"KO", "WT". Mann-Whitney U, p=0.00794.')
 
 
 def test_plot_caption_single_group_wording():
     """One group uses the singular and explains why no test ran."""
     data = _caption_data().query("genotype == 'WT'")
     caption = charts._plot_caption("Pkd2", ["WT"], data, True)
-    assert "across 1 group: WT." in caption
-    assert caption.endswith("WT. Statistics need 2 or more groups.")
+    assert 'across 1 group: "WT".' in caption
+    assert caption.endswith('"WT". Statistics need 2 or more groups.')
+
+
+def _heading_text(heading):
+    """Return (title, subtitle) text from the table heading components."""
+    title, subtitle = heading
+    return title.children, subtitle.children
+
+
+def test_csv_header_without_stats_has_title_only():
+    """Stats off: the CSV header is the title line only."""
+    header = charts._csv_header("Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), False)
+    assert header == "# Expression of Pkd2 in dataset PRJNA1 as log10(TPM+1) per group"
+
+
+def test_csv_header_with_stats_adds_result_line():
+    """Stats on: a second "#" line gives the test and p-value, comma-free."""
+    header = charts._csv_header("Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), True)
+    lines = header.split("\n")
+    assert lines[1] == "# Mann-Whitney U test across 2 groups: p = 0.00794"
+    assert all(line.startswith("# ") and "," not in line for line in lines)
+
+
+def test_csv_header_single_group_not_applicable():
+    """One group: the stats line explains that no test was run."""
+    data = _caption_data().query("genotype == 'WT'")
+    header = charts._csv_header("Pkd2", "PRJNA1", ["WT"], data, True)
+    assert header.endswith(
+        "# Statistical test not applicable because 2 or more groups are needed"
+    )
+
+
+def test_table_heading_without_stats():
+    """Stats off: title line plus dataset and counts in the subtitle."""
+    caption = charts._table_heading(
+        "Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), False
+    )
+    assert _heading_text(caption) == (
+        "Pkd2 expression by group",
+        "Dataset PRJNA1 \u00b7 10 samples \u00b7 2 groups",
+    )
+
+
+def test_table_heading_with_stats_matches_plot_subtitle():
+    """Stats on: the subtitle ends with the same summary as the plot title."""
+    caption = charts._table_heading(
+        "Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), True
+    )
+    _, subtitle = _heading_text(caption)
+    assert subtitle.endswith("2 groups \u00b7 Mann-Whitney U, p=0.00794")
+
+
+def test_table_heading_single_group_wording():
+    """One group: singular wording and a note that no test ran."""
+    data = _caption_data().query("genotype == 'WT'")
+    caption = charts._table_heading("Pkd2", "PRJNA1", ["WT"], data, True)
+    _, subtitle = _heading_text(caption)
+    assert subtitle == (
+        "Dataset PRJNA1 \u00b7 5 samples \u00b7 1 group \u00b7 "
+        "Statistics need 2 or more groups"
+    )

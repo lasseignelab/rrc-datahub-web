@@ -233,15 +233,34 @@ def stat_summary(
     Used for both the plot title and the Charts page caption. Both tests are
     rank-based, so raw and log-transformed values give the same p-value.
     """
+    test_name, pval = stat_result(data, group_col, value_col, group_order)
+    if test_name is None:
+        return "statistics need 2 or more groups"
+    if pval is None:
+        return f"{test_name}: p-value not computable"
+    return f"{test_name}, p={pval:.3g}"
+
+
+def stat_result(
+    data: pd.DataFrame,
+    group_col: str,
+    value_col: str,
+    group_order: Sequence[str],
+) -> tuple[Optional[str], Optional[float]]:
+    """Pick and run the test for the plotted groups; return (name, p-value).
+
+    The name is None with fewer than 2 groups. The p-value is None when the
+    test cannot be computed (e.g. every value identical). Shared by the plot
+    title, the Charts captions and the CSV download so they always agree.
+    """
     group_order = list(group_order)
     stat_test = select_stat_test(len(group_order))
     if stat_test is None:
-        return "statistics need 2 or more groups"
-    test_name = STAT_TEST_NAMES[stat_test]
+        return None, None
     pval = _run_stat_test(data, group_col, value_col, group_order, stat_test)
     if pval is None or np.isnan(pval):
-        return f"{test_name}: p-value not computable"
-    return f"{test_name}, p={pval:.3g}"
+        pval = None
+    return STAT_TEST_NAMES[stat_test], pval
 
 
 def _run_stat_test(
