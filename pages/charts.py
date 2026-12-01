@@ -20,6 +20,7 @@ from dash import (
     no_update,
 )
 from sqlalchemy import and_, func, or_
+from sqlalchemy.exc import SQLAlchemyError
 
 from components.footer import footer
 from components.page_header import create_page_header
@@ -509,11 +510,7 @@ def _get_datasets() -> list[str]:
     """Return sorted list of bioproject accessions from the database."""
     session = SessionLocal()
     try:
-        rows = (
-            session.query(Dataset.bioproject)
-            .order_by(Dataset.bioproject)
-            .all()
-        )
+        rows = session.query(Dataset.bioproject).order_by(Dataset.bioproject).all()
         return [r[0] for r in rows]
     finally:
         session.close()
@@ -542,9 +539,7 @@ def _search_genes(
         )
 
         if search:
-            query = query.filter(
-                Gene.gene_name.ilike(f"{search}%")
-            )
+            query = query.filter(Gene.gene_name.ilike(f"{search}%"))
 
         return [
             row[0]
@@ -557,6 +552,7 @@ def _search_genes(
         ]
     finally:
         session.close()
+
 
 def _gene_exists_in_dataset(gene: str, bioproject: str) -> bool:
     """Check whether a gene is associated with a dataset."""
@@ -901,37 +897,37 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
 
 try:
     _all_scientific_names = _get_all_scientific_names()
-except Exception as exc:
+except SQLAlchemyError as exc:
     log.warning("Could not load scientific names from database: %s", exc)
     _all_scientific_names = []
 
 try:
     _all_underlying_variants = _get_all_underlying_variants()
-except Exception as exc:
+except SQLAlchemyError as exc:
     log.warning("Could not load underlying variants from database: %s", exc)
     _all_underlying_variants = []
 
 try:
     _all_sample_types = _get_all_sample_types()
-except Exception as exc:
+except SQLAlchemyError as exc:
     log.warning("Could not load sample types from database: %s", exc)
     _all_sample_types = []
 
 try:
     _all_sexes = _get_all_sexes()
-except Exception as exc:
+except SQLAlchemyError as exc:
     log.warning("Could not load sex values from database: %s", exc)
     _all_sexes = []
 
 try:
     _age_min, _age_max = _get_age_range_bounds()
-except Exception as exc:
+except SQLAlchemyError as exc:
     log.warning("Could not load age range bounds from database: %s", exc)
     _age_min, _age_max = 0, 365
 
 try:
     _datasets = _get_datasets()
-except Exception as exc:
+except SQLAlchemyError as exc:
     log.warning("Could not load datasets from database: %s", exc)
     _datasets = []
 
@@ -948,7 +944,7 @@ if _datasets:
         _initial_sample_types_for_plot = _get_sample_types_for_dataset(_datasets[0])
         _initial_sexes_for_plot = _get_sexes_for_dataset(_datasets[0])
         _initial_age_ranges_for_plot = _get_age_ranges_for_dataset(_datasets[0])
-    except Exception as exc:
+    except SQLAlchemyError as exc:
         log.warning("Could not load initial plot parameter options: %s", exc)
 
 
@@ -985,13 +981,23 @@ layout = html.Div(
                                 ),
                                 html.P(
                                     [
-                                        "Some values are shown as Not provided or Not "
-                                        "applicable. Learn what Not provided and Not "
-                                        "applicable mean ",
+                                        (
+                                            "Some values are shown as "
+                                            "Not provided or Not "
+                                            "applicable. Learn what "
+                                            "Not provided and Not "
+                                            "applicable mean "
+                                        ),
                                         html.A(
                                             "here",
                                             href="/about#missing-values",
-                                            **{"aria-label": "here: what Not provided and Not applicable mean (About page)"},
+                                            **{
+                                                "aria-label": (
+                                                    "here: what Not provided and "
+                                                    "Not applicable "
+                                                    "mean (About page)"
+                                                ),
+                                            },
                                         ),
                                         ".",
                                     ],
@@ -1046,7 +1052,8 @@ layout = html.Div(
                                                     options=[
                                                         {
                                                             "label": (
-                                                                "Include datasets with sex "
+                                                                "Include datasets "
+                                                                "with sex "
                                                                 "Not provided or "
                                                                 "Not applicable"
                                                             ),
@@ -1152,7 +1159,8 @@ layout = html.Div(
                                                     options=[
                                                         {
                                                             "label": (
-                                                                "Include datasets with age "
+                                                                "Include datasets "
+                                                                "with age "
                                                                 "Not provided or "
                                                                 "Not applicable"
                                                             ),
@@ -1197,7 +1205,8 @@ layout = html.Div(
                                                     options=[
                                                         {
                                                             "label": (
-                                                                "Include datasets with underlying variant "
+                                                                "Include datasets with "
+                                                                "underlying variant "
                                                                 "Not provided or "
                                                                 "Not applicable"
                                                             ),
@@ -1587,7 +1596,12 @@ layout = html.Div(
                                         html.Div(
                                             [
                                                 dbc.Spinner(color="#1F7A4D", size="lg"),
-                                                html.P("Updating Plot...", className="loading-message mt-2 mb-0"),
+                                                html.P(
+                                                    "Updating Plot...",
+                                                    className=(
+                                                        "loading-message mt-2 mb-0"
+                                                    ),
+                                                ),
                                             ],
                                             id="plot-loading-overlay",
                                             className="plot-loading-overlay",
@@ -1603,7 +1617,6 @@ layout = html.Div(
                                             ),
                                             className="plot-caption",
                                         ),
-
                                     ],
                                     id="plot-container",
                                 ),
@@ -1614,12 +1627,16 @@ layout = html.Div(
                                             id="tpm-data-table",
                                             **{"aria-label": "TPM expression data"},
                                         ),
-
                                         # Table overlay belongs INSIDE table-container.
                                         html.Div(
                                             [
                                                 dbc.Spinner(color="#1F7A4D", size="lg"),
-                                                html.P("Updating table...", className="loading-message mt-2 mb-0"),
+                                                html.P(
+                                                    "Updating table...",
+                                                    className=(
+                                                        "loading-message mt-2 mb-0"
+                                                    ),
+                                                ),
                                             ],
                                             id="table-loading-overlay",
                                             className="plot-loading-overlay",
@@ -1707,7 +1724,6 @@ clientside_callback(
     Input("include-unknown-age", "value"),
     Input("url-datasets", "data"),
     State("dataset-selected", "data"),
-
 )
 def filter_datasets(
     selected_names,
@@ -1894,6 +1910,7 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 # Callback 2: search value -> gene options (server-side filtered)
 # ---------------------------------------------------------------------------
 
+
 @callback(
     Output("gene-select", "options"),
     Input("gene-select", "search_value"),
@@ -1916,6 +1933,7 @@ def filter_gene_options(search, bioproject, current_gene):
 # gene selection is preserved across dataset changes (except on first load,
 # where a valid ?gene=<name> URL param takes priority)
 # ---------------------------------------------------------------------------
+
 
 @callback(
     Output("gene-select", "value"),
@@ -1962,24 +1980,20 @@ def update_selectors(bioproject, current_gene, url_search, url_gene_applied):
     if not url_gene_applied:
         url_gene = _resolve_url_gene(url_search)
         default_gene = (
-            url_gene if url_gene in genes
+            url_gene
+            if url_gene in genes
             else valid_current_gene or (genes[0] if genes else None)
         )
         gene_applied = True
     else:
-        default_gene = valid_current_gene or (
-            genes[0] if genes else None
-        )
+        default_gene = valid_current_gene or (genes[0] if genes else None)
         gene_applied = url_gene_applied
 
     return (
         default_gene,
         [{"label": g, "value": g} for g in genotypes],
         genotypes,
-        [
-            {"label": _readable_sample_type(st), "value": st}
-            for st in sample_types
-        ],
+        [{"label": _readable_sample_type(st), "value": st} for st in sample_types],
         sample_types,
         [{"label": s, "value": s} for s in sexes],
         sexes,
@@ -2024,7 +2038,6 @@ def update_plot(
     add_stats,
     all_group_options,
 ):
-    
     """Query TPM values for the selected gene and render the violin plot."""
     meta = f"{bioproject}_{gene}" if bioproject and gene else ""
     if (
@@ -2079,11 +2092,12 @@ def update_plot(
 
     y_min, y_max = _get_tpm_range(bioproject, gene)
     pad = (y_max - y_min) * 0.05 if y_max > y_min else 0.5
-    fig.update_layout(yaxis=dict(range=[y_min - pad, y_max + pad]))
+    fig.update_layout(yaxis={"range": [y_min - pad, y_max + pad]})
 
     caption = _plot_caption(gene, group_order, df, add_stats == "yes")
 
     return fig, meta, caption
+
 
 def _plot_caption(gene, group_order, df, show_stats):
     """Describe the plotted data (and stats result) in plain text."""
@@ -2098,6 +2112,7 @@ def _plot_caption(gene, group_order, df, show_stats):
         # Capitalised so it reads as its own sentence after the description.
         caption += f" {summary[0].upper()}{summary[1:]}."
     return caption
+
 
 # ---------------------------------------------------------------------------
 # Callback 6: gene + groups -> populate accessible data table
@@ -2121,7 +2136,6 @@ def _plot_caption(gene, group_order, df, show_stats):
         )
     ],
 )
-
 def update_table(
     bioproject,
     gene,
@@ -2155,7 +2169,11 @@ def update_table(
         bioproject, gene, selected_sample_types, selected_sexes, selected_age_ranges
     )
     if df.empty:
-        return "No expression data found for the current selection.", [], {"display": "none"}
+        return (
+            "No expression data found for the current selection.",
+            [],
+            {"display": "none"},
+        )
 
     df = df[df["genotype"].isin(selected_groups)]
     n_samples = len(df)
