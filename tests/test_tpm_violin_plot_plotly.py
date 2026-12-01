@@ -6,6 +6,7 @@ import pytest
 from components.tpm_violin_plot_plotly import (
     plot_tpm_violin_plotly,
     select_stat_test,
+    stat_result,
 )
 
 
@@ -99,3 +100,23 @@ def test_accession_and_stats_share_subtitle():
     main, subtitle = _title(fig).split("<br>")
     assert main == "Pkd2 expression by group"
     assert subtitle.startswith("<sup>Dataset PRJNA123456 \u00b7 Mann-Whitney U, p=")
+
+
+def test_stat_result_returns_name_and_pvalue():
+    """Two groups -> Mann-Whitney U with a numeric p-value."""
+    name, pval = stat_result(_make_data(["A", "B"]), "genotype", "TPM", ["A", "B"])
+    assert name == "Mann-Whitney U"
+    assert pval == pytest.approx(0.00794, abs=1e-5)
+
+
+def test_stat_result_single_group_has_no_test():
+    """Fewer than 2 groups -> no test name and no p-value."""
+    assert stat_result(_make_data(["A"]), "genotype", "TPM", ["A"]) == (None, None)
+
+
+def test_stat_result_identical_values_not_computable():
+    """Kruskal-Wallis on all-identical values -> name but no p-value."""
+    data = pd.DataFrame({"genotype": ["A", "B", "C"] * 3, "TPM": [0.0] * 9})
+    name, pval = stat_result(data, "genotype", "TPM", ["A", "B", "C"])
+    assert name == "Kruskal-Wallis"
+    assert pval is None
