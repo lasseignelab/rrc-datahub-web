@@ -264,12 +264,31 @@ border-collapse: collapse;
 width: 100%;
 }
 
-#tpm-data-table caption {
-caption-side: top;
-text-align: left;
-padding-bottom: 8px;
-font-style: italic;
-color: #333;
+/* Table title + subtitle mirror the plot title (main line plus a smaller
+   subtitle). They sit above the scroll box so they never scroll away. */
+#table-heading .table-title {
+margin: 0;
+font-size: 1.05rem;
+font-weight: 600;
+color: #212529;
+}
+
+#table-heading .table-subtitle {
+margin: 0 0 8px;
+font-size: 0.875rem;
+color: #555;
+}
+
+/* Wide tables scroll inside this box at narrow widths / 400% zoom
+   (WCAG 1.4.10 allows two-direction scrolling for data tables). */
+.table-scroll {
+overflow-x: auto;
+max-width: 100%;
+}
+
+.table-scroll:focus-visible {
+outline: 2px solid var(--uab-green);
+outline-offset: 2px;
 }
 
 #tpm-data-table th,
@@ -401,6 +420,20 @@ Final Graphic/Table
   max-width: 1500px;  
   margin: 0 auto;
   aspect-ratio: 16 / 9;    
+}
+
+/* Narrow screens / 400% zoom: a 16:9 box leaves the plot almost no
+   height, so give the graph itself a fixed height and let the figure grow
+   to fit the caption below it (WCAG 1.4.10). */
+@media (max-width: 575px) {
+  #plot-container {
+    aspect-ratio: auto;
+    height: auto;
+  }
+
+  #violin-plot {
+    height: 520px;
+  }
 }
 
 #plot-container .js-plotly-plot,
@@ -566,6 +599,13 @@ Navbar
     background-color: #fff;
     border-bottom: 1px solid #e2e8f0;
     box-shadow: 0 6px 12px rgb(0 0 0 / 8%);
+    /* The navbar is sticky, so a menu taller than the screen (e.g. at 400%
+       zoom) could never be scrolled into view. Cap it at the space below
+       the navbar (60px on small screens) and let it scroll (WCAG 1.4.10). */
+    max-height: calc(100vh - 60px);
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .mobile-menu-links .nav-link {
