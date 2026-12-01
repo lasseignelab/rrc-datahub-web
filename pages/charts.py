@@ -2034,9 +2034,11 @@ def _plot_caption(gene, group_order, df, show_stats):
     """Describe the plotted data (and stats result) in plain text."""
     n_groups = len(group_order)
     group_word = "group" if n_groups == 1 else "groups"
+    # Quoted, because group names can contain commas and semicolons.
+    groups = ", ".join(f'"{g}"' for g in group_order)
     caption = (
         f"Violin plot of log\u2081\u2080(TPM + 1) for {gene} across "
-        f"{n_groups} {group_word}: {', '.join(group_order)}."
+        f"{n_groups} {group_word}: {groups}."
     )
     if show_stats:
         summary = stat_summary(df, "genotype", "TPM", group_order)
