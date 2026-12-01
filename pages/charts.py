@@ -1174,8 +1174,8 @@ layout = html.Div(
                                                     options=[
                                                         {
                                                             "label": (
-                                                                "Only include datasets "
-                                                                "with matching controls"
+                                                                "Only include datasets with "
+                                                                "matching wild-type samples"
                                                             ),
                                                             "value": "require",
                                                         }

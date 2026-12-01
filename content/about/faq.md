@@ -31,5 +31,8 @@ You can also download the data behind any plot as CSV from the Charts page.
   apply to the sample. See [Missing values](#missing-values) for more detail.
 - **(n):** in a table column or group label, the number of samples with that
   value.
-- **Wild-type:** a control sample with no PKD-related variant. Wild-type
-  samples are labeled as such, not as Not provided.
+- **Wild-type:** a mouse of a given strain that does not carry the genetic
+  modification under investigation (here, a PKD-related variant). Wild-type
+  animals serve as healthy controls; other genotypes can also be used as
+  controls in a study. Wild-type samples are labeled as such, not as Not
+  provided.
