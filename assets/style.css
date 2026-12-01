@@ -264,12 +264,31 @@ border-collapse: collapse;
 width: 100%;
 }
 
-#tpm-data-table caption {
-caption-side: top;
-text-align: left;
-padding-bottom: 8px;
-font-style: italic;
-color: #333;
+/* Table title + subtitle mirror the plot title (main line plus a smaller
+   subtitle). They sit above the scroll box so they never scroll away. */
+#table-heading .table-title {
+margin: 0;
+font-size: 1.05rem;
+font-weight: 600;
+color: #212529;
+}
+
+#table-heading .table-subtitle {
+margin: 0 0 8px;
+font-size: 0.875rem;
+color: #555;
+}
+
+/* Wide tables scroll inside this box at narrow widths / 400% zoom
+   (WCAG 1.4.10 allows two-direction scrolling for data tables). */
+.table-scroll {
+overflow-x: auto;
+max-width: 100%;
+}
+
+.table-scroll:focus-visible {
+outline: 2px solid var(--uab-green);
+outline-offset: 2px;
 }
 
 #tpm-data-table th,

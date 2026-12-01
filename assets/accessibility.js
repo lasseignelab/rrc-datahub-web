@@ -233,6 +233,16 @@
         var headerCells = table.querySelectorAll("thead th");
         if (!headerCells.length) { return; }
         var rows = [];
+        // Title and stats lines ("# ..."), then a blank line, above the
+        // table. Written comma-free by update_table so each stays one cell.
+        var csvHeaderEl = document.getElementById("csv-header");
+        var csvHeader = csvHeaderEl ? csvHeaderEl.textContent.trim() : "";
+        if (csvHeader) {
+            csvHeader.split("\n").forEach(function (line) {
+                if (line.trim()) { rows.push(line.trim()); }
+            });
+            rows.push("");
+        }
         var headers = [];
         headerCells.forEach(function (th) {
             headers.push('"' + th.textContent.trim().replace(/"/g, '""') + '"');
