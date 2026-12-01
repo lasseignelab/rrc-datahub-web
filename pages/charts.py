@@ -20,7 +20,6 @@ from dash import (
     no_update,
 )
 from sqlalchemy import and_, func, or_
-from sqlalchemy.exc import SQLAlchemyError
 
 from components.footer import footer
 from components.page_header import create_page_header
@@ -897,37 +896,37 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
 
 try:
     _all_scientific_names = _get_all_scientific_names()
-except SQLAlchemyError as exc:
+except Exception as exc:
     log.warning("Could not load scientific names from database: %s", exc)
     _all_scientific_names = []
 
 try:
     _all_underlying_variants = _get_all_underlying_variants()
-except SQLAlchemyError as exc:
+except Exception as exc:
     log.warning("Could not load underlying variants from database: %s", exc)
     _all_underlying_variants = []
 
 try:
     _all_sample_types = _get_all_sample_types()
-except SQLAlchemyError as exc:
+except Exception as exc:
     log.warning("Could not load sample types from database: %s", exc)
     _all_sample_types = []
 
 try:
     _all_sexes = _get_all_sexes()
-except SQLAlchemyError as exc:
+except Exception as exc:
     log.warning("Could not load sex values from database: %s", exc)
     _all_sexes = []
 
 try:
     _age_min, _age_max = _get_age_range_bounds()
-except SQLAlchemyError as exc:
+except Exception as exc:
     log.warning("Could not load age range bounds from database: %s", exc)
     _age_min, _age_max = 0, 365
 
 try:
     _datasets = _get_datasets()
-except SQLAlchemyError as exc:
+except Exception as exc:
     log.warning("Could not load datasets from database: %s", exc)
     _datasets = []
 
@@ -944,10 +943,9 @@ if _datasets:
         _initial_sample_types_for_plot = _get_sample_types_for_dataset(_datasets[0])
         _initial_sexes_for_plot = _get_sexes_for_dataset(_datasets[0])
         _initial_age_ranges_for_plot = _get_age_ranges_for_dataset(_datasets[0])
-    except SQLAlchemyError as exc:
+    except Exception as exc:
         log.warning("Could not load initial plot parameter options: %s", exc)
 
-#Bypass Ruff and Flake8 warnings
 _sample_types = _initial_sample_types_for_plot
 sample_type_options = [
     {
