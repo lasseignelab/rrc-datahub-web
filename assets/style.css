@@ -422,6 +422,20 @@ Final Graphic/Table
   aspect-ratio: 16 / 9;    
 }
 
+/* Narrow screens / 400% zoom: a 16:9 box leaves the plot almost no
+   height, so give the graph itself a fixed height and let the figure grow
+   to fit the caption below it (WCAG 1.4.10). */
+@media (max-width: 575px) {
+  #plot-container {
+    aspect-ratio: auto;
+    height: auto;
+  }
+
+  #violin-plot {
+    height: 520px;
+  }
+}
+
 #plot-container .js-plotly-plot,
 #plot-container .plotly,
 #plot-container .main-svg {

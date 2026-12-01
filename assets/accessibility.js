@@ -217,7 +217,13 @@
         var filename = metaPrefix ? metaPrefix + "_tpm_expression" : "tpm_expression_plot";
         // scale: 3 renders at 3x pixel density (3000x1800 px) so the PNG stays
         // sharp in documents and slides; the smaller canvas keeps text legible.
-        window.Plotly.toImage(plotEl, { format: "png", width: 1000, height: 600, scale: 3 })
+        // Always export the desktop layout, even when the on-screen plot is
+        // using the narrow (400% zoom) layout from plot_reflow.js.
+        var figure = plotEl;
+        if (typeof window.violinWideLayout === "function") {
+            figure = { data: plotEl.data, layout: window.violinWideLayout(plotEl) };
+        }
+        window.Plotly.toImage(figure, { format: "png", width: 1000, height: 600, scale: 3 })
             .then(function (dataUrl) {
                 var a = document.createElement("a");
                 a.download = filename + ".png";
