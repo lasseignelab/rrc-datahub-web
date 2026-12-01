@@ -599,6 +599,13 @@ Navbar
     background-color: #fff;
     border-bottom: 1px solid #e2e8f0;
     box-shadow: 0 6px 12px rgb(0 0 0 / 8%);
+    /* The navbar is sticky, so a menu taller than the screen (e.g. at 400%
+       zoom) could never be scrolled into view. Cap it at the space below
+       the navbar (60px on small screens) and let it scroll (WCAG 1.4.10). */
+    max-height: calc(100vh - 60px);
+    max-height: calc(100dvh - 60px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 .mobile-menu-links .nav-link {
