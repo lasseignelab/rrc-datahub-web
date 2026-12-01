@@ -1,5 +1,4 @@
 # Charts page: TPM violin plot driven by the PostgreSQL database.
-# flake8: noqa: E501
 
 import logging
 import math
@@ -8,7 +7,6 @@ from urllib.parse import parse_qs
 
 import dash
 import dash_bootstrap_components as dbc
-from numpy import rint
 import pandas as pd
 from dash import (
     Input,
@@ -1828,7 +1826,7 @@ def apply_url_filters(url_search):
 )
 def clear_dataset_limit(_n_clicks):
     """Drop the chat answer's dataset limit so every matching dataset shows."""
-    return None
+    return
 
 
 # ---------------------------------------------------------------------------
