@@ -4,6 +4,23 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-01
+
+### Issue #59: stats result on the Charts table and in the CSV download
+- `components/tpm_violin_plot_plotly.py`: New `stat_result()` returns `(test name, p-value)`; `stat_summary()` now builds its text from it so the plot title, captions and CSV always agree.
+- `pages/charts.py`: `update_table` takes the "Add statistics" choice. The table title now mirrors the plot title: a main line (`{gene} expression by group`) and a smaller subtitle (`Dataset PRJNA… · 10 samples · 3 groups · Kruskal-Wallis, p=0.0349`), the stats part only when stats are on; the subtitle has `role="status"`. A hidden `#csv-header` div carries the lines for the top of the CSV.
+- 400% zoom / WCAG 1.4.10 Reflow fixes on the Charts page:
+  - Table: title and subtitle moved out of `<caption>` into `#table-heading` (the table is named by `aria-labelledby`), and the table sits in a focusable, labelled `.table-scroll` region so it scrolls inside its own box instead of running off the card.
+  - Plot: new `assets/plot_reflow.js`. Below 576px the tick labels wrap and carry each group's n, the legend is hidden (the axis names every group), the subtitle breaks onto separate lines, and margins/font shrink; the server layout is restored above 576px. `assets/style.css` drops the 16:9 box below 576px and gives the graph (not the figure) a 520px height, so the figure grows to fit its caption.
+  - Plot caption: group names are now in quotes, since names like `Pkhd1Cre; Pkd2 F/F` contain semicolons and made the comma-separated list hard to read.
+  - PNG download (`assets/accessibility.js`) always exports the desktop layout via `window.violinWideLayout`.
+- `assets/style.css`: `.table-title` / `.table-subtitle` style the two heading lines.
+- `assets/accessibility.js`: The CSV download starts with full-sentence `# ` lines (title, plus the stats line when stats are on), then a blank line, then the table. Lines are comma-free so each stays in one spreadsheet cell; the `#` lets R (`comment.char = "#"`) and pandas (`comment="#"`) skip them. The file name is unchanged.
+- Tests: `stat_result()` (two groups, one group, not computable), `_csv_header()` and `_table_heading()` (stats off, stats on, one group).
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-11-25
 
 ### Issues #25 and #42: missing-value terminology
