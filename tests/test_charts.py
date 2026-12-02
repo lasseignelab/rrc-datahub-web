@@ -378,7 +378,7 @@ def test_update_plot_heatmap_stats_follow_toggle(monkeypatch):
         age_opts,
     )
     assert (
-        "Stars: Group differences only (Sex and Age not tested)"
+        "Statistics (stars): Group differences only (Sex and Age not tested)"
         in fig.layout.title.text
     )
     assert "Stars mark genes" in caption

@@ -460,16 +460,16 @@ def test_subtitle_says_what_was_tested():
     title = _stats_fig().layout.title.text
     # One short line per piece, so the title fits mid-width screens.
     assert title == (
-        "<sup>Stars: Group differences only (Sex not tested)</sup>"
+        "<sup>Statistics (stars): Group differences only (Sex not tested)</sup>"
         "<br><sup>Mann-Whitney U, BH-adjusted across 3 genes</sup>"
     )
 
 
 def test_star_legend_names_tested_variable_and_cutoffs():
-    """The stars are explained in a "Stars: Group only" legend group, uncoloured."""
+    """The stars are explained in a "Statistics: Group only" legend group."""
     fig = _stats_fig()
     entries = [t for t in fig.data if t.legendgroup == "stats"]
-    assert {t.legendgrouptitle.text for t in entries} == {"Stars: Group only"}
+    assert {t.legendgrouptitle.text for t in entries} == {"Statistics: Group only"}
     assert [t.name for t in entries] == [
         "*  adj. p < 0.05",
         "**  adj. p < 0.01",

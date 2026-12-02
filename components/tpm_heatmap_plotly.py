@@ -705,7 +705,7 @@ def _stats_subtitle(
     if tests.empty:
         return [f"{label} statistics need 2 or more groups"]
     n_genes = int(stats_table["p_value"].notna().sum())
-    first = f"Stars: {label} differences only"
+    first = f"Statistics (stars): {label} differences only"
     if untested_labels:
         first += f" ({join_and(untested_labels)} not tested)"
     lines = [
@@ -755,8 +755,8 @@ def _add_star_column(
 ) -> None:
     """Add the significance stars to the right of each gene row.
 
-    The stars are explained in a legend group ("Stars: <label> only") next to the
-    annotation tracks rather than by a column title.
+    The stars are explained in a legend group ("Statistics: <label> only") next
+    to the annotation tracks rather than by a column title.
     """
     for cutoff, stars in reversed(STAR_THRESHOLDS):
         fig.add_trace(
@@ -769,7 +769,7 @@ def _add_star_column(
                 marker={"color": "rgba(0,0,0,0)", "size": 1},
                 name=f"{stars}  adj. p < {cutoff}",
                 legendgroup="stats",
-                legendgrouptitle_text=f"Stars: {label} only",
+                legendgrouptitle_text=f"Statistics: {label} only",
                 showlegend=True,
                 hoverinfo="skip",
             ),
