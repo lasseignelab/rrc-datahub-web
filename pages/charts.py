@@ -163,88 +163,6 @@ def _get_age_range_bounds() -> tuple[int, int]:
     finally:
         session.close()
 
-
-def _get_datasets_by_filters(
-    scientific_names: list[str],
-    underlying_variants: list[str],
-    sample_types: list[str],
-    sexes: list[str],
-    age_range: tuple[int, int],
-    include_unknown_age: bool,
-    include_unknown_sex: bool,
-    include_unknown_variant: bool,
-    require_wildtype: bool,
-) -> list[str]:
-    """Return sorted bioproject accessions matching all active filters.
-
-    A dataset qualifies when it contains at least one sample whose
-    scientific_name, underlying_variant, sample_type, and sex are all in
-    the respective selected sets AND whose age satisfies the age condition.
-    When include_unknown_age is True, samples with a null age_range pass
-    the age condition unconditionally. When include_unknown_sex is True,
-    samples with a null or 'Not provided' sex also pass the sex condition.
-    When include_unknown_variant is True, samples with a null or 'Not
-    provided' underlying_variant also pass the variant condition.
-    When require_wildtype is True, only datasets that contain at least one
-    wild-type sample are included.
-    """
-    min_age, max_age = age_range
-    overlap = and_(
-        func.lower(Sample.age_range) <= max_age,
-        func.upper(Sample.age_range) >= min_age,
-    )
-    if include_unknown_age:
-        age_cond = or_(Sample.age_range.is_(None), overlap)
-    else:
-        age_cond = and_(Sample.age_range.isnot(None), overlap)
-    if include_unknown_sex:
-        sex_cond = or_(
-            Sample.sex.in_(sexes),
-            Sample.sex.is_(None),
-            Sample.sex.in_(["Not provided", "Not applicable"]),
-        )
-    else:
-        sex_cond = Sample.sex.in_(sexes)
-    if include_unknown_variant:
-        variant_cond = or_(
-            Sample.underlying_variant.in_(underlying_variants),
-            Sample.underlying_variant.is_(None),
-            Sample.underlying_variant.in_(["Not provided", "Not applicable"]),
-        )
-    else:
-        variant_cond = Sample.underlying_variant.in_(underlying_variants)
-    session = SessionLocal()
-    try:
-        rows = (
-            session.query(Dataset.bioproject)
-            .join(Sample, Sample.dataset_id == Dataset.id)
-            .filter(
-                Sample.scientific_name.in_(scientific_names),
-                variant_cond,
-                Sample.sample_type.in_(sample_types),
-                sex_cond,
-                age_cond,
-            )
-            .distinct()
-            .order_by(Dataset.bioproject)
-            .all()
-        )
-        result = [r[0] for r in rows]
-        if require_wildtype:
-            wt_bps = {
-                r[0]
-                for r in session.query(Dataset.bioproject)
-                .join(Sample, Sample.dataset_id == Dataset.id)
-                .filter(Sample.underlying_variant == _WILDTYPE_VALUE)
-                .distinct()
-                .all()
-            }
-            result = [bp for bp in result if bp in wt_bps]
-        return result
-    finally:
-        session.close()
-
-
 _DAYS_PER_UNIT: dict[str, float] = {
     "days": 1.0,
     "weeks": 7.0,
@@ -2325,7 +2243,6 @@ def _stats_sentence(df, group_order):
 
 def _table_heading(gene, bioproject, group_order, df, show_stats):
     """Build the table title line plus a smaller subtitle line.
-
     Mirrors the plot title: e.g. "Pkd2 expression by group" over
     "Dataset PRJNA1 · 10 samples · 3 groups · Kruskal-Wallis, p=0.0349".
     The title names the table (aria-labelledby); the subtitle has
