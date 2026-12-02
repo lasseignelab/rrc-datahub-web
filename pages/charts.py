@@ -1165,79 +1165,103 @@ layout = html.Div(
                                                 ),
                                                 html.Div(
                                                     [
-                                                        html.Label(
-                                                            "Minimum",
-                                                            htmlFor="age-min-input",
-                                                            className="visually-hidden",
-                                                        ),
-                                                        dcc.Input(
-                                                            id="age-min-input",
-                                                            type="text",
-                                                            inputMode="numeric",
-                                                            debounce=True,
-                                                            value=_age_min,
-                                                            style={
-                                                                "flex": "1 1 0",
-                                                                "minWidth": "0",
-                                                            },
-                                                        ),
-                                                        html.Span(
-                                                            "–", className="px-1"
-                                                        ),
-                                                        html.Label(
-                                                            "Maximum",
-                                                            htmlFor="age-max-input",
-                                                            className="visually-hidden",
-                                                        ),
-                                                        dcc.Input(
-                                                            id="age-max-input",
-                                                            type="text",
-                                                            inputMode="numeric",
-                                                            debounce=True,
-                                                            value=_age_max,
-                                                            style={
-                                                                "flex": "1 1 0",
-                                                                "minWidth": "0",
-                                                            },
-                                                        ),
-                                                        html.Label(
-                                                            "Unit",
-                                                            id="age-unit-label",
-                                                            className=(
-                                                                "ms-2 fw-semibold "
-                                                                "text-nowrap"
-                                                            ),
-                                                        ),
-                                                        dcc.Dropdown(
-                                                            id="age-unit",
-                                                            options=[
-                                                                {
-                                                                    "label": "days",
-                                                                    "value": "days",
-                                                                },
-                                                                {
-                                                                    "label": "weeks",
-                                                                    "value": "weeks",
-                                                                },
-                                                                {
-                                                                    "label": "months",
-                                                                    "value": "months",
-                                                                },
-                                                                {
-                                                                    "label": "years",
-                                                                    "value": "years",
-                                                                },
+                                                        # Minimum – maximum stay on one line;
+                                                        # the unit wraps below them when narrow.
+                                                        html.Div(
+                                                            [
+                                                                html.Label(
+                                                                    "Minimum",
+                                                                    htmlFor="age-min-input",
+                                                                    className="visually-hidden",
+                                                                ),
+                                                                dcc.Input(
+                                                                    id="age-min-input",
+                                                                    type="text",
+                                                                    inputMode="numeric",
+                                                                    debounce=True,
+                                                                    value=_age_min,
+                                                                    style={
+                                                                        "flex": "1 1 0",
+                                                                        "minWidth": "3rem",
+                                                                    },
+                                                                ),
+                                                                html.Span(
+                                                                    "–",
+                                                                    className="px-1",
+                                                                ),
+                                                                html.Label(
+                                                                    "Maximum",
+                                                                    htmlFor="age-max-input",
+                                                                    className="visually-hidden",
+                                                                ),
+                                                                dcc.Input(
+                                                                    id="age-max-input",
+                                                                    type="text",
+                                                                    inputMode="numeric",
+                                                                    debounce=True,
+                                                                    value=_age_max,
+                                                                    style={
+                                                                        "flex": "1 1 0",
+                                                                        "minWidth": "3rem",
+                                                                    },
+                                                                ),
                                                             ],
-                                                            value="days",
-                                                            clearable=False,
+                                                            className=(
+                                                                "d-flex align-items-center gap-2"
+                                                            ),
+                                                            style={"flex": "1 1 8rem"},
+                                                        ),
+                                                        # Unit label and dropdown wrap together
+                                                        # (label above dropdown if narrower).
+                                                        html.Div(
+                                                            [
+                                                                html.Label(
+                                                                    "Unit",
+                                                                    id="age-unit-label",
+                                                                    className=(
+                                                                        "fw-semibold "
+                                                                        "text-nowrap"
+                                                                    ),
+                                                                ),
+                                                                dcc.Dropdown(
+                                                                    id="age-unit",
+                                                                    options=[
+                                                                        {
+                                                                            "label": "days",
+                                                                            "value": "days",
+                                                                        },
+                                                                        {
+                                                                            "label": "weeks",
+                                                                            "value": "weeks",
+                                                                        },
+                                                                        {
+                                                                            "label": "months",
+                                                                            "value": "months",
+                                                                        },
+                                                                        {
+                                                                            "label": "years",
+                                                                            "value": "years",
+                                                                        },
+                                                                    ],
+                                                                    value="days",
+                                                                    clearable=False,
+                                                                    style={
+                                                                        "flex": "1.3 1 0",
+                                                                        "minWidth": "110px",
+                                                                    },
+                                                                ),
+                                                            ],
+                                                            className=(
+                                                                "d-flex flex-wrap "
+                                                                "align-items-center gap-2"
+                                                            ),
                                                             style={
-                                                                "flex": "1.3 1 0",
-                                                                "minWidth": "110px",
+                                                                "flex": "1.3 1 9rem"
                                                             },
                                                         ),
                                                     ],
                                                     className=(
-                                                        "d-flex align-items-center "
+                                                        "d-flex flex-wrap align-items-center "
                                                         "gap-2 mt-1"
                                                     ),
                                                 ),

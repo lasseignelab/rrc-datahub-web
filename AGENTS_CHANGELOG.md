@@ -6,6 +6,9 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-02
 
+### Age range filter reflow at 400% zoom
+- `pages/charts.py` (Dataset Filter, Age range): at 320 px wide the minimum and maximum boxes shrank to zero width because the row could not wrap (`minWidth: 0`) and the 110 px Unit dropdown kept its space. The row now wraps (`flex-wrap`); minimum – maximum are one group (boxes at least 3rem wide) and the Unit label plus dropdown another, which moves below them, with the label above the dropdown if still too narrow. Desktop layout is unchanged (one row). Pre-existing on `main`, found during the #65 accessibility check (WCAG 1.4.10 Reflow).
+
 ### Issue #65: multi-gene heatmap on the Charts page
 - `components/tpm_heatmap_plotly.py`: New `plot_tpm_heatmap_plotly()` builds a ComplexHeatmap-style figure: one thin annotation track per metadata column (group, sex and age for now; sample type left out) stacked above a genes x samples heatmap with a shared x axis (`make_subplots`). Values are log2(TPM + 1), row z-scored by default (`scale="zscore"`, sample SD like R's `scale()`; `scale="log"` shows log2 values). Genes with no variation are left blank (grey) rather than divided by zero, and `constant_genes()` lists them for a caption.
   - Columns: `split_col`/`split_order` keep groups in contiguous blocks with white gaps (like `column_split`); average-linkage clustering (scipy, `optimal_ordering=True`) orders samples within each block and orders genes unless the caller passes `gene_order`.
