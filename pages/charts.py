@@ -28,6 +28,7 @@ from components.footer import footer
 from components.page_header import create_page_header
 from components.section_header import section_header
 from components.tpm_heatmap_plotly import (
+    MISSING_LABELS,
     SEX_PALETTE,
     build_expression_matrix,
     constant_genes,
@@ -2149,15 +2150,47 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
 # ---------------------------------------------------------------------------
 
 
+_TRACK_OPTIONS = [
+    {"label": "Sex", "value": "sex"},
+    {"label": "Age", "value": "age"},
+]
+
+
 @callback(
     Output("heatmap-tracks-col", "style"),
+    Output("heatmap-tracks", "options"),
     Input("gene-select", "value"),
+    Input("plot-sex-select", "value"),
+    Input("plot-age-select", "value"),
 )
-def toggle_heatmap_tracks(gene_value):
-    """Show the heatmap-track checklist only when a heatmap is drawn."""
-    if len(_as_gene_list(gene_value)) > 1:
-        return {}
-    return {"display": "none"}
+def toggle_heatmap_tracks(gene_value, selected_sexes, selected_age_ranges):
+    """Show the heatmap-track checklist only when a heatmap is drawn.
+
+    A track whose selected filter values are all missing ("Not provided" or
+    "Not applicable") is left off the heatmap anyway, so its checkbox is
+    removed; with no checkbox left, the whole checklist is hidden.
+    """
+    available = _available_tracks(selected_sexes, selected_age_ranges)
+    options = [o for o in _TRACK_OPTIONS if o["value"] in available]
+    if len(_as_gene_list(gene_value)) > 1 and options:
+        return {}, options
+    return {"display": "none"}, options
+
+
+def _available_tracks(selected_sexes, selected_age_ranges):
+    """Return the tracks ("sex", "age") the current filters can fill.
+
+    An empty selection keeps the track: the plot shows a filter message then.
+    """
+    age_labels = [
+        v[4:] or "Not provided" if v.startswith("raw:") else v
+        for v in selected_age_ranges or []
+    ]
+    tracks = []
+    for track, values in (("sex", selected_sexes or []), ("age", age_labels)):
+        if not values or any(v not in MISSING_LABELS for v in values):
+            tracks.append(track)
+    return tracks
 
 
 @callback(

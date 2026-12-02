@@ -623,6 +623,38 @@ def test_chosen_tracks_defaults_to_all():
 
 def test_heatmap_tracks_control_only_for_several_genes():
     """The track checklist is shown for a heatmap, hidden for one gene."""
-    assert charts.toggle_heatmap_tracks(["Pkd1", "Lcn2"]) == {}
-    assert charts.toggle_heatmap_tracks(["Pkd1"]) == {"display": "none"}
-    assert charts.toggle_heatmap_tracks([]) == {"display": "none"}
+    sexes, ages = ["female", "male"], ["21:21"]
+    style, options = charts.toggle_heatmap_tracks(["Pkd1", "Lcn2"], sexes, ages)
+    assert style == {}
+    assert [o["value"] for o in options] == ["sex", "age"]
+    for genes in (["Pkd1"], []):
+        style, _ = charts.toggle_heatmap_tracks(genes, sexes, ages)
+        assert style == {"display": "none"}
+
+
+def test_heatmap_tracks_drop_all_missing_track():
+    """A track whose selected values are all missing loses its checkbox."""
+    genes = ["Pkd1", "Lcn2"]
+    style, options = charts.toggle_heatmap_tracks(
+        genes, ["Not provided"], ["21:21", "raw:Not provided"]
+    )
+    assert style == {}
+    assert [o["value"] for o in options] == ["age"]
+    _, options = charts.toggle_heatmap_tracks(
+        genes, ["Not provided", "male"], ["raw:Not applicable"]
+    )
+    assert [o["value"] for o in options] == ["sex"]
+
+
+def test_heatmap_tracks_hidden_when_no_track_left():
+    """With both tracks all missing, the whole checklist is hidden."""
+    style, options = charts.toggle_heatmap_tracks(
+        ["Pkd1", "Lcn2"], ["Not applicable"], ["raw:", "raw:Not provided"]
+    )
+    assert style == {"display": "none"}
+    assert options == []
+
+
+def test_heatmap_tracks_kept_for_empty_selection():
+    """An empty filter keeps its checkbox; the plot shows a filter message."""
+    assert charts._available_tracks([], None) == ["sex", "age"]
