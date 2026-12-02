@@ -70,7 +70,7 @@ _GENE_SEARCH_LIMIT = 50
 # Most genes one heatmap shows; beyond this, rows get too thin to read.
 _MAX_HEATMAP_GENES = 50
 # Shown in place of the plot when every gene has been cleared.
-_NO_GENES_MESSAGE = "Select one or more genes to plot."
+_NO_GENES_MESSAGE = "Type a gene name in Gene selection to plot it."
 # Shown in place of the plot when a plot filter has nothing selected.
 _NO_FILTER_VALUES_MESSAGE = (
     "Select at least one group, sample type, sex and age to plot."
@@ -1032,7 +1032,6 @@ except Exception as exc:
     log.warning("Could not load datasets from database: %s", exc)
     _datasets = []
 
-_initial_genes: list[str] = []
 _initial_genotypes: list[str] = []
 _initial_sample_types_for_plot: list[str] = []
 _initial_sexes_for_plot: list[str] = []
@@ -1040,7 +1039,6 @@ _initial_age_ranges_for_plot: list[dict] = []
 
 if _datasets:
     try:
-        _initial_genes = _search_genes("")
         _initial_genotypes = _get_genotypes(_datasets[0])
         _initial_sample_types_for_plot = _get_sample_types_for_dataset(_datasets[0])
         _initial_sexes_for_plot = _get_sexes_for_dataset(_datasets[0])
@@ -1513,14 +1511,15 @@ layout = html.Div(
                                                 ),
                                                 dcc.Dropdown(
                                                     id="gene-select",
-                                                    options=[
-                                                        {"label": g, "value": g}
-                                                        for g in _initial_genes
-                                                    ],
-                                                    value=(
-                                                        [_initial_genes[0]]
-                                                        if _initial_genes
-                                                        else []
+                                                    # Empty until the user types:
+                                                    # the first genes alphabetically
+                                                    # are unannotated (e.g.
+                                                    # 0610005C13Rik) and look like
+                                                    # nothing is annotated.
+                                                    options=[],
+                                                    value=[],
+                                                    placeholder=(
+                                                        "Type a gene name, e.g. Pkd1"
                                                     ),
                                                     multi=True,
                                                     # The x button clears every
@@ -1528,7 +1527,9 @@ layout = html.Div(
                                                     clearable=True,
                                                 ),
                                                 html.Small(
-                                                    "One gene shows a violin "
+                                                    "Type to search, then pick "
+                                                    "one or more genes. One "
+                                                    "gene shows a violin "
                                                     "plot; 2 to "
                                                     f"{_MAX_HEATMAP_GENES} "
                                                     "genes show a heatmap.",
@@ -2089,11 +2090,14 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 def filter_gene_options(search, current_genes, url_search):
     """Return matching genes while keeping the selected genes visible.
 
+    Nothing is listed until the user types: an empty search returns only the
+    genes already selected (or from the URL), not the first 50 alphabetically.
+
     Genes supplied in the URL are also included so that genes selected
     from the landing-page search or a shared link remain visible in the
     dropdown when the charts page loads.
     """
-    genes = _search_genes(search or "")
+    genes = _search_genes(search) if search else []
 
     genes_to_keep = list(
         dict.fromkeys(_as_gene_list(current_genes) + _resolve_url_genes(url_search))
@@ -2136,23 +2140,24 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     - On every subsequent dataset change, whatever genes the user currently
       has selected are preserved, rather than resetting to the first
       alphabetical gene or re-applying the original URL params.
+    - With neither, the gene box stays empty until the user types a gene.
     """
     if not bioproject:
         return [], [], [], [], [], [], [], [], [], url_gene_applied
 
-    genes = _search_genes("")
     genotypes = _get_genotypes(bioproject)
     sample_types = _get_sample_types_for_dataset(bioproject)
     sexes = _get_sexes_for_dataset(bioproject)
     age_range_opts = _get_age_ranges_for_dataset(bioproject)
 
+    # No default gene: the box stays empty unless the URL (home-page search
+    # or chat link) or the user's current choice supplies genes.
     current = _as_gene_list(current_genes)
-    first_gene = [genes[0]] if genes else []
     if not url_gene_applied:
-        default_genes = _resolve_url_genes(url_search) or current or first_gene
+        default_genes = _resolve_url_genes(url_search) or current
         gene_applied = True
     else:
-        default_genes = current or first_gene
+        default_genes = current
         gene_applied = url_gene_applied
 
     return (
@@ -2255,7 +2260,8 @@ def update_plot(
     genes = _as_gene_list(gene_value)
     meta = _download_name(bioproject, genes)
     if bioproject and not genes:
-        # After the clear-all button, prompt rather than leave a blank box.
+        # On first load (no gene in the URL) or after the clear-all button,
+        # prompt rather than leave a blank box.
         return _message_outputs(meta, _NO_GENES_MESSAGE)
     if not bioproject:
         return {}, meta, "", _VIOLIN_GRAPH_STYLE, ""

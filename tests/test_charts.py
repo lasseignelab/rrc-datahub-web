@@ -474,7 +474,7 @@ def test_update_plot_without_genes_prompts_for_genes():
     fig, meta, caption, style, _ = charts.update_plot("PRJNA1", [], *_plot_args())
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert meta == ""
-    assert caption == "Select one or more genes to plot."
+    assert caption == charts._NO_GENES_MESSAGE
     assert _message_text(fig) == caption
     assert style == charts._VIOLIN_GRAPH_STYLE
 
@@ -670,3 +670,43 @@ def test_heatmap_tracks_hidden_when_no_track_left():
 def test_heatmap_tracks_kept_for_empty_selection():
     """An empty filter keeps its checkbox; the plot shows a filter message."""
     assert charts._available_tracks([], None) == ["sex", "age"]
+
+
+def test_gene_options_empty_until_user_types(monkeypatch):
+    """No search lists only kept genes, never the first genes alphabetically."""
+    searched = []
+    monkeypatch.setattr(
+        charts, "_search_genes", lambda term: searched.append(term) or ["Pkd1"]
+    )
+    assert charts.filter_gene_options("", [], "") == []
+    assert charts.filter_gene_options(None, ["Lcn2"], "") == [
+        {"label": "Lcn2", "value": "Lcn2"}
+    ]
+    assert searched == []
+    options = charts.filter_gene_options("Pkd", ["Lcn2"], "")
+    assert [o["value"] for o in options] == ["Lcn2", "Pkd1"]
+    assert searched == ["Pkd"]
+
+
+def _stub_selector_queries(monkeypatch):
+    """Stub the dataset queries update_selectors makes."""
+    monkeypatch.setattr(charts, "_get_genotypes", lambda bp: ["WT"])
+    monkeypatch.setattr(charts, "_get_sample_types_for_dataset", lambda bp: [])
+    monkeypatch.setattr(charts, "_get_sexes_for_dataset", lambda bp: [])
+    monkeypatch.setattr(charts, "_get_age_ranges_for_dataset", lambda bp: [])
+
+
+def test_no_default_gene_without_url(monkeypatch):
+    """Without a gene in the URL, the gene box starts empty."""
+    _stub_selector_queries(monkeypatch)
+    genes, *_, applied = charts.update_selectors("PRJNA1", [], "", False)
+    assert genes == []
+    assert applied is True
+
+
+def test_url_genes_still_preselected(monkeypatch):
+    """Genes from the home page (URL) are still selected on first load."""
+    _stub_selector_queries(monkeypatch)
+    monkeypatch.setattr(charts, "_resolve_url_genes", lambda url: ["Pkd1", "Pkd2"])
+    genes = charts.update_selectors("PRJNA1", [], "?gene=Pkd1,Pkd2", False)[0]
+    assert genes == ["Pkd1", "Pkd2"]
