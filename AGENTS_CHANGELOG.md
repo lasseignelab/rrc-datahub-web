@@ -6,6 +6,10 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-02
 
+### Plot message wraps at 400% zoom
+- `pages/charts.py`: `_message_figure` names its annotation "plot-message".
+- `assets/plot_reflow.js`: `fitMessage` rewraps that annotation's text to the plot's width (about 9 px per character at Arial 16 px, words kept whole) whenever the figure or its size changes, and restores the server text when wider. Plotly does not wrap text, so at 400% zoom (plot about 140 px wide) messages such as "Type a gene name in Gene selection to plot it." were cut off at both edges.
+
 ### Gene selection starts empty
 - `pages/charts.py`: The Gene selection box no longer preloads the first 50 genes alphabetically or selects the first one; those are unannotated (e.g. 0610005C13Rik) and made the data look unannotated. The box starts empty (placeholder "Type a gene name, e.g. Pkd1") unless genes come from the URL (home-page search or chat link); `filter_gene_options` lists up to 50 prefix matches only once the user types, plus genes already selected; `update_selectors` keeps URL or current genes but adds no default; `_initial_genes` removed. The empty plot reads "Type a gene name in Gene selection to plot it." and the help text says "Type to search, then pick one or more genes."
 - `tests/test_charts.py`: tests for empty options before typing, no default gene, and URL genes still preselected.

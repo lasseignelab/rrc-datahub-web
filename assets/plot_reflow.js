@@ -494,8 +494,44 @@
         });
     }
 
+    // Message figures (no data, one annotation named "plot-message", e.g.
+    // "Type a gene name in Gene selection to plot it."): Plotly does not wrap
+    // text, so at 400% zoom the line ran past both edges. Rewrap each line to
+    // the plot's width; keep the server text to rewrap from when it widens.
+    var MESSAGE_CHAR_PX = 9;  // Arial 16 px, a little over its average width
+    function messageIndex(plotEl) {
+        var notes = (plotEl.layout || {}).annotations || [];
+        if ((plotEl.data || []).length || notes.length !== 1) { return -1; }
+        return notes[0].name === "plot-message" ? 0 : -1;
+    }
+
+    function fitMessage(plotEl) {
+        var note = plotEl.layout.annotations[0];
+        if (note.text !== plotEl._messageWrapped) {
+            plotEl._messageOriginal = note.text;  // a new message from Dash
+        }
+        var maxChars = Math.max(10,
+            Math.floor((plotEl.clientWidth - 40) / MESSAGE_CHAR_PX));
+        var wrapped = plotEl._messageOriginal.split("<br>").map(function (line) {
+            return wrapWords(line, maxChars).join("<br>");
+        }).join("<br>");
+        plotEl._messageWrapped = wrapped;
+        if (wrapped === note.text || plotEl.clientWidth <= 0) { return; }
+        plotEl._reflowBusy = true;
+        Promise.resolve(window.Plotly.relayout(plotEl,
+            { "annotations[0].text": wrapped })).then(function () {
+            plotEl._reflowBusy = false;
+        }, function () {
+            plotEl._reflowBusy = false;
+        });
+    }
+
     function update(plotEl) {
         if (!plotEl || !plotEl.layout || !window.Plotly || plotEl._reflowBusy) { return; }
+        if (messageIndex(plotEl) === 0) {
+            fitMessage(plotEl);
+            return;
+        }
         var heatmap = isHeatmap(plotEl);
         var wantNarrow = plotEl.clientWidth > 0 &&
             (plotEl.clientWidth < NARROW_PX || (heatmap && legendTooWide(plotEl)));

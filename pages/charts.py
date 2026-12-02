@@ -2326,10 +2326,13 @@ def _message_figure(message: str) -> go.Figure:
 
     Used instead of an empty figure, which Plotly draws as an empty grid, so
     the reason nothing is plotted is seen where people look for the plot.
-    Each sentence starts a new line, since Plotly does not wrap text.
+    Each sentence starts a new line, since Plotly does not wrap text;
+    assets/plot_reflow.js rewraps the annotation named "plot-message" to fit
+    narrow plots (e.g. 400% zoom).
     """
     fig = go.Figure()
     fig.add_annotation(
+        name="plot-message",
         text=message.replace(". ", ".<br>"),
         x=0.5,
         y=0.5,
