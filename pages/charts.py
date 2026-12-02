@@ -2155,6 +2155,7 @@ def _plot_caption(gene, group_order, df, show_stats):
     Input("plot-sample-type-select", "value"),
     Input("plot-sex-select", "value"),
     Input("plot-age-select", "value"),
+    Input("stat-test", "value"),
     running=[
         (
             Output("table-loading-overlay", "style"),
@@ -2162,7 +2163,6 @@ def _plot_caption(gene, group_order, df, show_stats):
             {"display": "none"},
         )
     ],
-    Input("stat-test", "value"),
 )
 def update_table(
     bioproject,
