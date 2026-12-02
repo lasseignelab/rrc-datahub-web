@@ -6,6 +6,11 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-02
 
+### Gene selection starts empty
+- `pages/charts.py`: The Gene selection box no longer preloads the first 50 genes alphabetically or selects the first one; those are unannotated (e.g. 0610005C13Rik) and made the data look unannotated. The box starts empty (placeholder "Type a gene name, e.g. Pkd1") unless genes come from the URL (home-page search or chat link); `filter_gene_options` lists up to 50 prefix matches only once the user types, plus genes already selected; `update_selectors` keeps URL or current genes but adds no default; `_initial_genes` removed. The empty plot reads "Type a gene name in Gene selection to plot it." and the help text says "Type to search, then pick one or more genes."
+- `tests/test_charts.py`: tests for empty options before typing, no default gene, and URL genes still preselected.
+- `content/about/user-guide.md`: Step 3 says to type a gene name and pick from the matches, and that home-page genes are preselected.
+
 ### Age range filter reflow at 400% zoom
 - `pages/charts.py` (Dataset Filter, Age range): at 320 px wide the minimum and maximum boxes shrank to zero width because the row could not wrap (`minWidth: 0`) and the 110 px Unit dropdown kept its space. The row now wraps (`flex-wrap`); minimum – maximum are one group (boxes at least 3rem wide) and the Unit label plus dropdown another, which moves below them, with the label above the dropdown if still too narrow. Desktop layout is unchanged (one row). Pre-existing on `main`, found during the #65 accessibility check (WCAG 1.4.10 Reflow).
 

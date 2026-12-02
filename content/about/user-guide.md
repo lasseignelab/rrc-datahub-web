@@ -24,8 +24,10 @@ the button in the first column.
 
 #### 3. Set plot parameters
 
-Under **Edit Plot Parameters**, choose one or more genes under **Gene
-selection**, the experimental groups to compare, and optionally restrict by
+Under **Edit Plot Parameters**, type a gene name under **Gene selection** and
+pick it from the matching genes (up to 50 are listed); repeat to add more
+genes. Genes you searched for on the home page are already selected. Then
+choose the experimental groups to compare, and optionally restrict by
 sample type, sex, or age. One gene draws a violin plot; 2 to 50 genes draw a
 heatmap. Use the **×** in the gene box to clear all genes at once. For a
 heatmap, untick **Sex** or **Age** under **Heatmap tracks** to leave that
