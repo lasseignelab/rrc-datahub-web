@@ -157,7 +157,9 @@ def plot_tpm_heatmap_plotly(
 
     stats_table = None
     stats_lines: list[str] = []
+    stats_label = ""
     if stats_col is not None:
+        stats_label = annotation_labels.get(stats_col, stats_col)
         stats_table = gene_stats(
             data[data[gene_col].isin(shown.index)],
             gene_col,
@@ -167,7 +169,7 @@ def plot_tpm_heatmap_plotly(
         )
         stats_lines = _stats_subtitle(
             stats_table,
-            annotation_labels.get(stats_col, stats_col),
+            stats_label,
             annotations.loc[samples, stats_col],
             [annotation_labels.get(c, c) for c in annotation_cols if c != stats_col],
         )
@@ -246,9 +248,7 @@ def plot_tpm_heatmap_plotly(
                 pseudocount,
                 scale,
                 sample_hover,
-                _gene_stat_lines(
-                    stats_table, annotation_labels.get(stats_col, stats_col)
-                ),
+                _gene_stat_lines(stats_table, stats_label),
             ),
             hovertemplate="%{text}<extra></extra>",
             **_main_colors(shown, scale, zlim),
@@ -289,7 +289,7 @@ def plot_tpm_heatmap_plotly(
         _add_star_column(
             fig,
             stats_table.loc[shown.index],
-            annotation_labels.get(stats_col, stats_col),
+            stats_label,
             "y" if main_row == 1 else f"y{main_row}",
         )
 

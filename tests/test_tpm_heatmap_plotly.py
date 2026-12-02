@@ -15,8 +15,8 @@ from components.tpm_heatmap_plotly import (
     constant_genes,
     discrete_colorscale,
     encode_track,
-    informative_annotations,
     gene_stats,
+    informative_annotations,
     min_attainable_p,
     order_columns,
     ordered_palette,
@@ -446,7 +446,10 @@ def test_significance_stars_thresholds(p_adjusted, expected):
 def test_min_attainable_p(sizes, expected):
     """3 vs 3 can never beat p = 0.1; 3+ groups get no floor."""
     result = min_attainable_p(sizes)
-    assert result == expected if expected is None else np.isclose(result, expected)
+    if expected is None:
+        assert result is None
+    else:
+        assert result is not None and np.isclose(result, expected)
 
 
 def test_stars_mark_only_the_different_gene():

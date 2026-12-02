@@ -329,6 +329,7 @@ def test_update_plot_one_gene_keeps_violin(monkeypatch):
     fig, meta, caption, style, container_class = charts.update_plot(
         "PRJNA1", ["Lcn2"], *_plot_args()
     )
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert {t.type for t in fig.data} >= {"violin"}
     assert meta == "PRJNA1_Lcn2"
     assert caption.startswith("Violin plot")
@@ -343,6 +344,7 @@ def test_update_plot_several_genes_draws_heatmap(monkeypatch):
     fig, meta, caption, style, container_class = charts.update_plot(
         "PRJNA1", ["Pkd1", "Lcn2", "Kap"], *_plot_args()
     )
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     heatmaps = [t for t in fig.data if t.type == "heatmap"]
     assert len(heatmaps) == 4  # group, sex and age tracks plus the main heatmap
     assert meta == "PRJNA1_heatmap_3_genes"
@@ -356,6 +358,7 @@ def test_update_plot_heatmap_uses_violin_group_colours(monkeypatch):
     rows = _heatmap_rows()
     monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
     fig = charts.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_plot_args())[0]
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     legend = {t.name: t.marker.color for t in fig.data if t.legendgroup == "genotype"}
     assert legend == {"KO": charts.DEFAULT_COLORS[0], "WT": charts.DEFAULT_COLORS[1]}
 
@@ -377,6 +380,7 @@ def test_update_plot_heatmap_stats_follow_toggle(monkeypatch):
         group_opts,
         age_opts,
     )
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert (
         "Statistics (stars): Group differences only (Sex and Age not tested)"
         in fig.layout.title.text
@@ -407,6 +411,7 @@ def test_update_plot_empty_filter_shows_message_in_plot():
         group_opts,
         age_opts,
     )
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert caption == charts._NO_FILTER_VALUES_MESSAGE
     assert _message_text(fig) == caption
 
@@ -419,6 +424,7 @@ def test_update_plot_no_matching_samples_shows_message_in_plot(monkeypatch):
     fig, _, caption, _, _ = charts.update_plot(
         "PRJNA1", ["Pkd1", "Lcn2"], *_plot_args()
     )
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert caption.startswith("No samples match")
     assert _message_text(fig) == caption
 
@@ -431,6 +437,7 @@ def test_update_plot_over_gene_limit_explains_instead_of_trimming(monkeypatch):
     fig, _, caption, _, container_class = charts.update_plot(
         "PRJNA1", many, *_plot_args()
     )
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert _message_text(fig) == caption.replace(". ", ".<br>")
     assert not called and container_class == ""
     assert caption == (
@@ -446,6 +453,7 @@ def test_update_plot_at_gene_limit_still_plots(monkeypatch):
     genes = [f"G{i}" for i in range(charts._MAX_HEATMAP_GENES - 3)]
     genes += ["Pkd1", "Lcn2", "Kap"]
     fig = charts.update_plot("PRJNA1", genes, *_plot_args())[0]
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert any(t.type == "heatmap" for t in fig.data)
 
 
@@ -464,6 +472,7 @@ def test_update_table_over_gene_limit_explains(monkeypatch):
 def test_update_plot_without_genes_prompts_for_genes():
     """Clearing every gene gives an empty plot and a prompt, not an error."""
     fig, meta, caption, style, _ = charts.update_plot("PRJNA1", [], *_plot_args())
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert meta == ""
     assert caption == "Select one or more genes to plot."
     assert _message_text(fig) == caption
@@ -582,6 +591,7 @@ def test_update_plot_drops_track_missing_for_all_samples(monkeypatch):
     rows["sex"] = "Not provided"
     monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
     fig = charts.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_plot_args())[0]
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     tracks = [t.y[0] for t in fig.data if t.type == "heatmap"][:-1]
     assert tracks == ["Group", "Age"]
 
@@ -598,6 +608,7 @@ def test_unticked_track_is_left_off_heatmap(monkeypatch):
     fig, _, caption, _, _ = charts.update_plot(
         "PRJNA1", ["Pkd1", "Lcn2"], *_tracks_args(["age"])
     )
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     tracks = [t.y[0] for t in fig.data if t.type == "heatmap"][:-1]
     assert tracks == ["Group", "Age"]
     assert "show each sample's group and age." in caption
@@ -610,6 +621,7 @@ def test_unticking_all_tracks_keeps_group(monkeypatch):
     rows = _heatmap_rows()
     monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
     fig = charts.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_tracks_args([]))[0]
+    assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     tracks = [t.y[0] for t in fig.data if t.type == "heatmap"][:-1]
     assert tracks == ["Group"]
     assert len(fig.data[-1].x) == rows["run"].nunique()
