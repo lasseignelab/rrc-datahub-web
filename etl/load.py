@@ -239,11 +239,12 @@ _TPM_INSERT_SQL = (
 
 
 def load_genes(staging: Path | None = None) -> int:
-    """Load gene identifiers from a reference TPM file into the gene table.
+    """Load gene identifiers from all TPM files into the gene table.
 
-    All PRJNA TPM files share the same 78,317-row Ensembl gene annotation, so
-    only the first file found is read. Rows already present (by gene_id string)
-    are skipped. Returns the count of newly inserted rows.
+    Datasets come from more than one species (human ENSG and mouse ENSMUSG
+    annotations), so every TPM file is read and gene IDs are de-duplicated.
+    The first gene_name seen for a gene_id is kept. Rows already present (by
+    gene_id string) are skipped. Returns the count of newly inserted rows.
     """
     if staging is None:
         staging = _staging_dir()
@@ -256,13 +257,14 @@ def load_genes(staging: Path | None = None) -> int:
             "Run etl/download.py first."
         )
 
-    ref_file = tpm_files[0]
-    genes: list[tuple[str, str | None]] = []
-    with open(ref_file, newline="", encoding="utf-8") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
-        for row in reader:
-            gene_name = row["gene_name"].strip() or None
-            genes.append((row["gene_id"].strip(), gene_name))
+    genes: dict[str, str | None] = {}
+    for tpm_file in tpm_files:
+        with open(tpm_file, newline="", encoding="utf-8") as fh:
+            reader = csv.DictReader(fh, delimiter="\t")
+            for row in reader:
+                gene_id = row["gene_id"].strip()
+                if gene_id not in genes:
+                    genes[gene_id] = row["gene_name"].strip() or None
 
     session = SessionLocal()
     inserted = 0
@@ -270,7 +272,7 @@ def load_genes(staging: Path | None = None) -> int:
         existing = {gid for (gid,) in session.query(Gene.gene_id).all()}
         new_genes = [
             {"gene_id": gid, "gene_name": gname}
-            for gid, gname in genes
+            for gid, gname in genes.items()
             if gid not in existing
         ]
         if new_genes:
@@ -365,11 +367,13 @@ def load_tpm(staging: Path | None = None) -> int:
                     continue
 
                 batch: list[tuple[int, int, float]] = []
+                skipped_genes = 0
                 cur = conn.cursor()
                 try:
                     for row in reader:
-                        gene_db_id = gene_str_to_id.get(row["gene_id"])
+                        gene_db_id = gene_str_to_id.get(row["gene_id"].strip())
                         if gene_db_id is None:
+                            skipped_genes += 1
                             continue
                         for run, sid in col_to_sid.items():
                             raw = row.get(run) or "0"
@@ -385,6 +389,12 @@ def load_tpm(staging: Path | None = None) -> int:
                     cur.close()
 
                 conn.commit()
+                if skipped_genes:
+                    log.warning(
+                        "%d gene rows in %s not in gene table; skipped.",
+                        skipped_genes,
+                        bioproject,
+                    )
                 loaded_sids.update(col_to_sid.values())
                 log.info(
                     "Loaded TPM for %d samples from %s.",
