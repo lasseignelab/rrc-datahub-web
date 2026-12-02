@@ -29,7 +29,8 @@ selection**, the experimental groups to compare, and optionally restrict by
 sample type, sex, or age. One gene draws a violin plot; 2 to 50 genes draw a
 heatmap. Use the **×** in the gene box to clear all genes at once. For a
 heatmap, untick **Sex** or **Age** under **Heatmap tracks** to leave that
-colour track off the plot without changing which samples are included.
+colour track off the plot without changing which samples are included. A
+track is not offered when the selected samples have no sex or age recorded.
 
 Set **Add statistics** to **Yes** to test for differences between groups. The
 test is chosen from the number of groups plotted:
