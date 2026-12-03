@@ -1,4 +1,4 @@
-"""Tests for the Dataset Library page: heading structure, the dataset table
+"""Tests for the Downloads page (/downloads): heading structure, the dataset table
 and its accessible scroll region."""
 
 from dash import dcc, html
@@ -58,10 +58,20 @@ def test_table_scroll_region_is_focusable_and_labelled():
 def test_library_page_renders_table(dash_duo):
     """The table renders in the browser with a header row and every dataset."""
     dash_duo.start_server(app)
-    dash_duo.driver.get(dash_duo.server_url + "/library")
+    dash_duo.driver.get(dash_duo.server_url + "/downloads")
     dash_duo.wait_for_element(".library-datasets-table table")
     assert dash_duo.find_element("h1").text == "Dataset Library"
     headers = [th.text for th in dash_duo.find_elements(".library-datasets-table th")]
     assert headers[0] == "BioProject"
     rows = dash_duo.find_elements(".library-datasets-table tbody tr")
     assert len(rows) == DATASET_COUNT
+
+
+def test_description_does_not_mention_future_filters():
+    """Filters and search aren't built yet, so the header doesn't promise them."""
+    descriptions = [
+        p.children
+        for p in find_all(library.layout, html.P)
+        if getattr(p, "className", None) == "page-header-description"
+    ]
+    assert descriptions == ["Browse and explore all available PKD research datasets."]

@@ -96,7 +96,7 @@ def test_apply_url_filters_sets_only_named_filters(monkeypatch):
 
 
 def test_apply_url_filters_without_params_changes_nothing():
-    """A plain /charts visit leaves every filter at its default."""
+    """A plain /analysis visit leaves every filter at its default."""
     result = charts.apply_url_filters("")
     assert all(value is no_update for value in result[:-1])
     assert result[-1] is None

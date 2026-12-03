@@ -94,13 +94,13 @@ list_field_values to see the real values before filtering on a field.
 min_age_days/max_age_days to filter by age.
 - Expression is reported in TPM (transcripts per million) from salmon.
 
-When an answer names datasets or a gene, end it with a link to the charts \
-page. Always get the link from chart_link and never write a charts URL \
-yourself. Pass chart_link the datasets your answer names (most relevant \
+When an answer names datasets or a gene, end it with a link to the Analysis \
+page (/analysis). Always get the link from chart_link and never write an \
+Analysis URL yourself. Pass chart_link the datasets your answer names (most relevant \
 first), the gene if there is one, and the scientific_name, sex, \
 underlying_variant, sample_type and age filters you searched with, so the \
-charts page opens with the same dataset filters selected. Write the link as \
-relative Markdown, e.g. [View Pkd1 plots for these datasets](/charts?...), \
+Analysis page opens with the same dataset filters selected. Write the link as \
+relative Markdown, e.g. [View Pkd1 plots for these datasets](/analysis?...), \
 using the url exactly as chart_link returns it.
 
 Keep answers short and readable: lead with the direct answer, then a \
@@ -119,7 +119,7 @@ def build_chart_link(
     min_age_days: float | None = None,
     max_age_days: float | None = None,
 ) -> str:
-    """Return a relative /charts URL that opens with the given dataset limit,
+    """Return a relative /analysis URL that opens with the given dataset limit,
     gene and dataset filters. pages/charts.py parses these parameters
     (_parse_url_filters); the parameter names must stay in step with it.
 
@@ -146,7 +146,7 @@ def build_chart_link(
     ):
         if number is not None:
             params.append((name, f"{float(number):g}"))
-    return "/charts?" + urlencode(params) if params else "/charts"
+    return "/analysis?" + urlencode(params) if params else "/analysis"
 
 
 def _chart_link(**arguments) -> dict:
@@ -259,10 +259,10 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
     ),
     _tool(
         "chart_link",
-        "Build the link to the charts page for an answer. The charts page "
+        "Build the link to the Analysis page (/analysis) for an answer. It "
         "opens with its dataset table limited to `datasets`, the first of "
         "them selected for plotting, `gene` selected, and its dataset filters "
-        "set to the values given here. Only these filters exist on the charts "
+        "set to the values given here. Only these filters exist on the Analysis "
         "page; leave out others (e.g. genotype or tissue). Use exact values "
         "as returned by list_field_values.",
         {

@@ -10,7 +10,7 @@ DataHub uses two labels, kept separate throughout the site:
 
 How these labels affect what you see:
 
-- **Filters:** on the [Charts](/charts) page, each "Include datasets with
+- **Filters:** on the [Analysis](/analysis) page, each "Include datasets with
   ... Not provided or Not applicable" checkbox covers both labels together.
   Uncheck it to leave those samples out.
 - **Age:** ages are converted to days. Samples whose age is Not provided,

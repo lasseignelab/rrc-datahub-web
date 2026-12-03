@@ -35,7 +35,12 @@ from components.tpm_violin_plot_plotly import (
 from db.connection import SessionLocal
 from db.models import Dataset, Gene, Sample, SampleGene
 
-dash.register_page(__name__, path="/charts")
+dash.register_page(
+    __name__,
+    path="/analysis",
+    name="Analysis",
+    title="Analysis | PKD RRC DataHub",
+)
 
 log = logging.getLogger(__name__)
 

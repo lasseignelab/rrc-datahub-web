@@ -1,9 +1,10 @@
-# Dataset Library page: lists every dataset in the current release with its
-# original publication, underlying variant, sample type, age and sample count.
+# Downloads page (/downloads): lists every dataset in the current release
+# with its original publication, underlying variant, sample type, age and
+# sample count.
 #
 # The table lives in content/library/datasets.md so it can be updated without
 # touching layout code; the count line above it comes from config, so the
-# Library, Home and About pages agree.
+# Downloads, Home and About pages agree.
 
 import logging
 from pathlib import Path
@@ -15,7 +16,12 @@ from components.footer import footer
 from components.page_header import create_page_header
 from config import DATASET_COUNT, SAMPLE_COUNT, VERSION
 
-register_page(__name__, path="/library", title="Dataset Library | PKD RRC DataHub")
+register_page(
+    __name__,
+    path="/downloads",
+    name="Downloads",
+    title="Downloads | PKD RRC DataHub",
+)
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +30,7 @@ DATASETS_HEADING_ID = "library-datasets-heading"
 
 
 def _load_markdown(slug: str) -> str:
-    """Read a markdown body for the Library page from content/library/."""
+    """Read a markdown body for the Downloads page from content/library/."""
     return (CONTENT_DIR / f"{slug}.md").read_text(encoding="utf-8")
 
 
@@ -70,11 +76,7 @@ layout = html.Div(
         html.Div(
             create_page_header(
                 title="Dataset Library",
-                description=(
-                    "Browse and explore all available PKD research datasets. "
-                    "Use the filters or search bar to find datasets based on "
-                    "organism, variant, sample type, and more."
-                ),
+                description="Browse and explore all available PKD research datasets.",
             ),
             className="library-header-wrapper",
         ),

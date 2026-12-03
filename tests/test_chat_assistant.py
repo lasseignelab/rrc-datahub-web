@@ -122,7 +122,7 @@ def test_tool_calls_are_run_and_results_sent_back(monkeypatch):
     assert follow_up[-2]["tool_calls"][0]["id"] == "call_1"
     assert follow_up[-1]["role"] == "tool"
     assert follow_up[-1]["tool_call_id"] == "call_1"
-    assert json.loads(follow_up[-1]["content"]) == {"url": "/charts?datasets=PRJNA1"}
+    assert json.loads(follow_up[-1]["content"]) == {"url": "/analysis?datasets=PRJNA1"}
 
 
 def test_tool_loop_ends_with_tools_switched_off(monkeypatch):
@@ -232,8 +232,8 @@ def test_build_chart_link_encodes_filters():
         min_age_days=30,
     )
     assert url == (
-        "/charts?gene=Pkd1&datasets=PRJNA1%2CPRJNA2"
+        "/analysis?gene=Pkd1&datasets=PRJNA1%2CPRJNA2"
         "&sample_type=kidney+%28whole%29&min_age_days=30"
     )
     assert " " not in url and "(" not in url
-    assert chat_assistant.build_chart_link([]) == "/charts"
+    assert chat_assistant.build_chart_link([]) == "/analysis"

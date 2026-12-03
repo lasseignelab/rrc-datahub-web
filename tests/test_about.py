@@ -96,7 +96,7 @@ def test_about_menu_anchors_match_page_groups():
 
 
 def test_datasets_section_links_to_library_instead_of_table():
-    """The dataset table moved to the Library page; About links to it."""
+    """The dataset table moved to the Downloads page; About links to it."""
     body = about._load_markdown("datasets")
     assert "| BioProject" not in body
-    assert "](/library)" in body
+    assert "](/downloads)" in body
