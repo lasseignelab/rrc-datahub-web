@@ -955,12 +955,24 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
     return min(values), max(values)
 
 
-def filter_group(title, children):
+def filter_group(title, children, label_for=None, label_id=None):
+    """A titled card around one or more controls.
+
+    With ``label_for`` the visible title is the control's <label> (WCAG:
+    every form field has a visible label whose text is its accessible
+    name). With only ``label_id`` the title names a group of controls
+    (referenced by aria-labelledby).
+    """
+    if label_for:
+        header = html.Label(
+            title, htmlFor=label_for, id=label_id, className="filter-group-header"
+        )
+    elif label_id:
+        header = html.Div(title, id=label_id, className="filter-group-header")
+    else:
+        header = html.Div(title, className="filter-group-header")
     return html.Div(
-        [
-            html.Div(title, className="filter-group-header"),
-            html.Div(children, className="filter-group-body"),
-        ],
+        [header, html.Div(children, className="filter-group-body")],
         className="filter-group",
     )
 
@@ -1042,45 +1054,58 @@ def create_sample_characteristics_filter():
                             ),
                             html.Div(
                                 [
-                                    # Minimum – maximum stay on one line;
-                                    # the unit wraps below them when narrow.
+                                    # Minimum – maximum stay on one line, each
+                                    # with a visible label above its box; the
+                                    # unit wraps below them when narrow.
                                     html.Div(
                                         [
-                                            html.Label(
-                                                "Minimum",
-                                                htmlFor="age-min-input",
-                                                className="visually-hidden",
-                                            ),
-                                            dcc.Input(
-                                                id="age-min-input",
-                                                type="text",
-                                                inputMode="numeric",
-                                                debounce=True,
-                                                value=_age_min,
+                                            html.Div(
+                                                [
+                                                    html.Label(
+                                                        "Minimum",
+                                                        htmlFor="age-min-input",
+                                                        className="age-bound-label",
+                                                    ),
+                                                    dcc.Input(
+                                                        id="age-min-input",
+                                                        type="text",
+                                                        inputMode="numeric",
+                                                        debounce=True,
+                                                        value=_age_min,
+                                                        style={"width": "100%"},
+                                                    ),
+                                                ],
+                                                className="d-flex flex-column",
                                                 style={
                                                     "flex": "1 1 0",
                                                     "minWidth": "3rem",
                                                 },
                                             ),
-                                            html.Span("–", className="px-1"),
-                                            html.Label(
-                                                "Maximum",
-                                                htmlFor="age-max-input",
-                                                className="visually-hidden",
-                                            ),
-                                            dcc.Input(
-                                                id="age-max-input",
-                                                type="text",
-                                                inputMode="numeric",
-                                                debounce=True,
-                                                value=_age_max,
+                                            html.Span("–", className="px-1 pb-1"),
+                                            html.Div(
+                                                [
+                                                    html.Label(
+                                                        "Maximum",
+                                                        htmlFor="age-max-input",
+                                                        className="age-bound-label",
+                                                    ),
+                                                    dcc.Input(
+                                                        id="age-max-input",
+                                                        type="text",
+                                                        inputMode="numeric",
+                                                        debounce=True,
+                                                        value=_age_max,
+                                                        style={"width": "100%"},
+                                                    ),
+                                                ],
+                                                className="d-flex flex-column",
                                                 style={
                                                     "flex": "1 1 0",
                                                     "minWidth": "3rem",
                                                 },
                                             ),
                                         ],
-                                        className="d-flex align-items-center gap-2",
+                                        className="d-flex align-items-end gap-2",
                                         style={"flex": "1 1 8rem"},
                                     ),
                                     # Unit label and dropdown wrap together
@@ -1410,13 +1435,9 @@ def create_plot_selection_row():
             dbc.Col(
                 filter_group(
                     "Gene selection",
-                    [
-                        html.Label(
-                            "Gene selection",
-                            id="gene-select-label",
-                            htmlFor="gene-select",
-                            className="visually-hidden",
-                        ),
+                    label_for="gene-select",
+                    label_id="gene-select-label",
+                    children=[
                         dcc.Dropdown(
                             id="gene-select",
                             # Empty until the user types: the first genes
@@ -1447,13 +1468,9 @@ def create_plot_selection_row():
             dbc.Col(
                 filter_group(
                     "Groups",
-                    [
-                        html.Label(
-                            "Groups",
-                            id="group-select-label",
-                            htmlFor="group-select",
-                            className="visually-hidden",
-                        ),
+                    label_for="group-select",
+                    label_id="group-select-label",
+                    children=[
                         dcc.Dropdown(
                             id="group-select",
                             options=[
@@ -1470,13 +1487,9 @@ def create_plot_selection_row():
             dbc.Col(
                 filter_group(
                     "Sample type",
-                    [
-                        html.Label(
-                            "Sample type",
-                            id="plot-sample-type-label",
-                            htmlFor="plot-sample-type-select",
-                            className="visually-hidden",
-                        ),
+                    label_for="plot-sample-type-select",
+                    label_id="plot-sample-type-label",
+                    children=[
                         dcc.Dropdown(
                             id="plot-sample-type-select",
                             options=sample_type_options,
@@ -1499,13 +1512,9 @@ def create_plot_options_row():
             dbc.Col(
                 filter_group(
                     "Sex",
-                    [
-                        html.Label(
-                            "Sex",
-                            id="plot-sex-label",
-                            htmlFor="plot-sex-select",
-                            className="visually-hidden",
-                        ),
+                    label_for="plot-sex-select",
+                    label_id="plot-sex-label",
+                    children=[
                         dcc.Dropdown(
                             id="plot-sex-select",
                             options=[
@@ -1522,13 +1531,9 @@ def create_plot_options_row():
             dbc.Col(
                 filter_group(
                     "Age",
-                    [
-                        html.Label(
-                            "Age",
-                            id="plot-age-label",
-                            htmlFor="plot-age-select",
-                            className="visually-hidden",
-                        ),
+                    label_for="plot-age-select",
+                    label_id="plot-age-label",
+                    children=[
                         dcc.Dropdown(
                             id="plot-age-select",
                             options=_initial_age_ranges_for_plot,
@@ -1545,13 +1550,9 @@ def create_plot_options_row():
             dbc.Col(
                 filter_group(
                     "Statistical test",
-                    [
-                        html.Label(
-                            "Add statistics",
-                            id="stat-test-label",
-                            htmlFor="stat-test",
-                            className="visually-hidden",
-                        ),
+                    label_for="stat-test",
+                    label_id="stat-test-label",
+                    children=[
                         dcc.Dropdown(
                             id="stat-test",
                             options=[
@@ -1577,12 +1578,8 @@ def create_plot_options_row():
             dbc.Col(
                 filter_group(
                     "Heatmap tracks",
-                    [
-                        html.Label(
-                            "Heatmap tracks",
-                            id="heatmap-tracks-label",
-                            className="visually-hidden",
-                        ),
+                    label_id="heatmap-tracks-label",
+                    children=[
                         html.Div(
                             dbc.Checklist(
                                 id="heatmap-tracks",

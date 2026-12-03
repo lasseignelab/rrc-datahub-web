@@ -1233,6 +1233,12 @@ Charts page
     padding-left: 1.25rem !important;
 }
 
+/* Visible Minimum / Maximum labels above the age range boxes. */
+.age-bound-label {
+    font-size: 0.85rem;
+    margin-bottom: 2px;
+}
+
 /* Age unit label alignment */
 .filter-group-body label.text-nowrap {
     display: inline-block;
