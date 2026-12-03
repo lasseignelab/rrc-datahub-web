@@ -24,6 +24,7 @@ from sqlalchemy import and_, func, or_
 from components.footer import footer
 from components.page_header import create_page_header
 from components.section_header import section_header
+from components.collapsible_section import collapsible_section
 from components.tpm_violin_plot_plotly import (
     DEFAULT_COLORS,
     SUBTITLE_SEPARATOR,
@@ -818,8 +819,606 @@ def filter_group(title, children):
         ],
         className="filter-group",
     )
+# ============================================================================
+# CHARTS PAGE COMPONENTS
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# 1. DATASET FILTER
+# ----------------------------------------------------------------------------
+def create_organism_filter():
+    """Create the scientific name filter group."""
+    return filter_group(
+        "Organism",
+        [
+            html.Label(
+                "Scientific name",
+                id="scientific-name-label",
+                className="fw-semibold",
+            ),
+            dcc.Dropdown(
+                id="scientific-name-select",
+                options=[
+                    {"label": name, "value": name}
+                    for name in _all_scientific_names
+                ],
+                value=_all_scientific_names,
+                multi=True,
+            ),
+        ],
+    )
+    
+def create_sample_characteristics_filter():
+    """Create the sex and age filter group."""
+    return filter_group(
+        "Sample Characteristics",
+        [
+            dbc.Row(
+                [
+                    # Sex filter
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Sex",
+                                id="sex-select-label",
+                                className="fw-semibold",
+                            ),
+                            dcc.Dropdown(
+                                id="sex-select",
+                                options=[
+                                    {"label": s, "value": s}
+                                    for s in _all_sexes
+                                ],
+                                value=_all_sexes,
+                                multi=True,
+                            ),
+                            dbc.Checklist(
+                                id="include-unknown-sex",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets with sex "
+                                            "Not provided or Not applicable"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-2",
+                            ),
+                        ],
+                        md=6,
+                    ),
+
+                    # Age filter
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Age range",
+                                className="fw-semibold",
+                            ),
+                            html.Div(
+                                [
+                                    html.Label(
+                                        "Minimum",
+                                        htmlFor="age-min-input",
+                                        className="visually-hidden",
+                                    ),
+                                    dcc.Input(
+                                        id="age-min-input",
+                                        type="text",
+                                        inputMode="numeric",
+                                        debounce=True,
+                                        value=_age_min,
+                                        style={
+                                            "flex": "1 1 0",
+                                            "minWidth": "0",
+                                        },
+                                    ),
+                                    html.Span("–", className="px-1"),
+                                    html.Label(
+                                        "Maximum",
+                                        htmlFor="age-max-input",
+                                        className="visually-hidden",
+                                    ),
+                                    dcc.Input(
+                                        id="age-max-input",
+                                        type="text",
+                                        inputMode="numeric",
+                                        debounce=True,
+                                        value=_age_max,
+                                        style={
+                                            "flex": "1 1 0",
+                                            "minWidth": "0",
+                                        },
+                                    ),
+                                    html.Label(
+                                        "Unit",
+                                        id="age-unit-label",
+                                        className=(
+                                            "ms-2 fw-semibold text-nowrap"
+                                        ),
+                                    ),
+                                    dcc.Dropdown(
+                                        id="age-unit",
+                                        options=[
+                                            {
+                                                "label": unit,
+                                                "value": unit,
+                                            }
+                                            for unit in (
+                                                "days",
+                                                "weeks",
+                                                "months",
+                                                "years",
+                                            )
+                                        ],
+                                        value="days",
+                                        clearable=False,
+                                        style={
+                                            "flex": "1.3 1 0",
+                                            "minWidth": "110px",
+                                        },
+                                    ),
+                                ],
+                                className=(
+                                    "d-flex align-items-center "
+                                    "gap-2 mt-1 age-range-controls"
+                                ),
+                            ),
+                            dcc.Store(
+                                id="age-range-days",
+                                data=[_age_min, _age_max],
+                            ),
+                            dbc.Checklist(
+                                id="include-unknown-age",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets with age "
+                                            "Not provided or Not applicable"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-2",
+                            ),
+                        ],
+                        md=6,
+                        className="filter-field-divider",
+                    ),
+                ],
+                className="g-3",
+            ),
+        ],
+    )
+
+def create_genotype_sample_type_filter():
+    """Create the underlying variant and sample type group."""
+    return filter_group(
+        "Genotype & Sample Type",
+        [
+            dbc.Row(
+                [
+                    # Underlying variant
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Underlying variant",
+                                id="underlying-variant-label",
+                                className="fw-semibold",
+                            ),
+                            dcc.Dropdown(
+                                id="underlying-variant-select",
+                                options=[
+                                    {"label": v, "value": v}
+                                    for v in _all_underlying_variants
+                                ],
+                                value=_all_underlying_variants,
+                                multi=True,
+                            ),
+                            dbc.Checklist(
+                                id="include-unknown-variant",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets with "
+                                            "underlying variant "
+                                            "Not provided or "
+                                            "Not applicable"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-2",
+                            ),
+                            dbc.Checklist(
+                                id="require-wildtype",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Only include datasets with "
+                                            "matching wild-type samples"
+                                        ),
+                                        "value": "require",
+                                    }
+                                ],
+                                value=[],
+                                className="mt-1",
+                            ),
+                        ],
+                        md=6,
+                    ),
+
+                    # Sample type
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Sample type",
+                                id="sample-type-label",
+                                className="fw-semibold",
+                            ),
+                            dcc.Dropdown(
+                                id="sample-type-select",
+                                options=[
+                                    {
+                                        "label": _readable_sample_type(st),
+                                        "value": st,
+                                    }
+                                    for st in _all_sample_types
+                                ],
+                                value=_all_sample_types,
+                                multi=True,
+                            ),
+                        ],
+                        md=6,
+                        className="filter-field-divider",
+                    ),
+                ],
+                className="g-3",
+            ),
+        ],
+    )
+
+def create_dataset_filter_content():
+    """Create the contents of the Dataset Filter section."""
+    missing_values_note = html.P(
+        [
+            (
+                "Some values are shown as Not provided or "
+                "Not applicable. Learn what Not provided and "
+                "Not applicable mean "
+            ),
+            html.A(
+                "here",
+                href="/about#missing-values",
+                **{
+                    "aria-label": (
+                        "here: what Not provided and "
+                        "Not applicable mean (About page)"
+                    ),
+                },
+            ),
+            ".",
+        ],
+        id="missing-values-note",
+        className="small",
+    )
+
+    return [
+        missing_values_note,
+        dbc.Row(
+            [
+                dbc.Col(
+                    create_organism_filter(),
+                    md=4,
+                ),
+                dbc.Col(
+                    create_sample_characteristics_filter(),
+                    md=8,
+                ),
+            ],
+            className="g-3 filter-group-row",
+        ),
+        dbc.Row(
+            [
+                dbc.Col(
+                    create_genotype_sample_type_filter(),
+                    md=12,
+                ),
+            ],
+            className="g-3 filter-group-row",
+        ),
+    ]
+
+# ----------------------------------------------------------------------------
+# 2. FOUND DATASET(S)
+# ----------------------------------------------------------------------------
+def create_found_dataset_table():
+    """Create the dataset selection table."""
+    columns = [
+        "Select",
+        "BioProject ID",
+        "Scientific Name (n)",
+        "Underlying Variant (n)",
+        "Sample Type (n)",
+        "Sex (n)",
+        "Groups (n)",
+        "Age (n)",
+    ]
+
+    return html.Div(
+        html.Table(
+            [
+                html.Thead(
+                    html.Tr(
+                        [
+                            html.Th(column, scope="col")
+                            for column in columns
+                        ]
+                    )
+                ),
+                html.Tbody(id="dataset-table-body"),
+            ],
+            id="dataset-table",
+            **{"aria-labelledby": "dataset-table-label"},
+        ),
+        id="dataset-table-wrapper",
+        style={
+            "maxHeight": "650px",
+            "overflowY": "auto",
+        },
+        role="region",
+        tabIndex=0,
+        **{"aria-label": "Dataset selection table"},
+    )
 
 
+def create_found_datasets_content():
+    """Create the contents of the Found Dataset(s) section."""
+    return [
+        # Dataset count and sample count explanation
+        html.Div(
+            [
+                html.Label(
+                    "Dataset",
+                    id="dataset-table-label",
+                ),
+                html.Span(
+                    id="dataset-count",
+                    style={
+                        "marginLeft": "8px",
+                        "color": "#555",
+                        "fontSize": "0.9em",
+                    },
+                ),
+                html.Span(
+                    " · Values in parentheses, (n), are sample counts.",
+                    id="sample-count-note",
+                    style={
+                        "color": "#555",
+                        "fontSize": "0.9em",
+                    },
+                ),
+            ],
+            style={"marginBottom": "4px"},
+        ),
+
+        # Notice when results are limited by the data assistant
+        html.Div(
+            [
+                html.Span(
+                    "Showing only the datasets from the "
+                    "data assistant's answer. "
+                ),
+                html.Button(
+                    "Show all datasets",
+                    id="clear-dataset-limit",
+                    n_clicks=0,
+                    className="btn btn-link btn-sm p-0 align-baseline",
+                ),
+            ],
+            id="dataset-limit-notice",
+            hidden=True,
+            className="small mb-2",
+        ),
+
+        # Dataset table
+        create_found_dataset_table(),
+
+        # Dataset selection and navigation stores
+        dcc.Store(
+            id="dataset-selected",
+            data=_datasets[0] if _datasets else None,
+        ),
+        dcc.Store(
+            id="selected-gene-store",
+            data=None,
+        ),
+        dcc.Store(
+            id="url-gene-applied",
+            data=False,
+        ),
+        # None means no dataset limit.
+        dcc.Store(
+            id="url-datasets",
+            data=None,
+        ),
+    ]
+
+# ----------------------------------------------------------------------------
+# 3. EDIT PLOT PARAMETERS
+# ----------------------------------------------------------------------------
+def create_plot_selection_row():
+    """Create the gene, group, and sample type controls."""
+    return dbc.Row(
+        [
+            dbc.Col(
+                filter_group(
+                    "Gene",
+                    [
+                        html.Label(
+                            "Gene",
+                            id="gene-select-label",
+                            htmlFor="gene-select",
+                            className="visually-hidden",
+                        ),
+                        dcc.Dropdown(
+                            id="gene-select",
+                            options=[
+                                {"label": gene, "value": gene}
+                                for gene in _initial_genes
+                            ],
+                            value=(
+                                _initial_genes[0]
+                                if _initial_genes
+                                else None
+                            ),
+                            clearable=False,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            dbc.Col(
+                filter_group(
+                    "Groups",
+                    [
+                        html.Label(
+                            "Groups",
+                            id="group-select-label",
+                            htmlFor="group-select",
+                            className="visually-hidden",
+                        ),
+                        dcc.Dropdown(
+                            id="group-select",
+                            options=[
+                                {"label": group, "value": group}
+                                for group in _initial_genotypes
+                            ],
+                            value=_initial_genotypes,
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            dbc.Col(
+                filter_group(
+                    "Sample type",
+                    [
+                        html.Label(
+                            "Sample type",
+                            id="plot-sample-type-label",
+                            htmlFor="plot-sample-type-select",
+                            className="visually-hidden",
+                        ),
+                        dcc.Dropdown(
+                            id="plot-sample-type-select",
+                            options=sample_type_options,
+                            value=_sample_types,
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+        ],
+        className="g-3 filter-group-row",
+    )
+    
+def create_plot_options_row():
+    """Create the sex, age, and statistical test controls."""
+    return dbc.Row(
+        [
+            dbc.Col(
+                filter_group(
+                    "Sex",
+                    [
+                        html.Label(
+                            "Sex",
+                            id="plot-sex-label",
+                            htmlFor="plot-sex-select",
+                            className="visually-hidden",
+                        ),
+                        dcc.Dropdown(
+                            id="plot-sex-select",
+                            options=[
+                                {"label": sex, "value": sex}
+                                for sex in _initial_sexes_for_plot
+                            ],
+                            value=_initial_sexes_for_plot,
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            dbc.Col(
+                filter_group(
+                    "Age",
+                    [
+                        html.Label(
+                            "Age",
+                            id="plot-age-label",
+                            htmlFor="plot-age-select",
+                            className="visually-hidden",
+                        ),
+                        dcc.Dropdown(
+                            id="plot-age-select",
+                            options=_initial_age_ranges_for_plot,
+                            value=[
+                                option["value"]
+                                for option in _initial_age_ranges_for_plot
+                            ],
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            dbc.Col(
+                filter_group(
+                    "Statistical test",
+                    [
+                        html.Label(
+                            "Add statistics",
+                            id="stat-test-label",
+                            htmlFor="stat-test",
+                            className="visually-hidden",
+                        ),
+                        dcc.Dropdown(
+                            id="stat-test",
+                            options=[
+                                {"label": "No", "value": "no"},
+                                {"label": "Yes", "value": "yes"},
+                            ],
+                            value="no",
+                            clearable=False,
+                        ),
+                        html.Small(
+                            "Mann-Whitney U for 2 groups, "
+                            "Kruskal-Wallis for 3 or more.",
+                            id="stat-test-help",
+                            className="text-muted d-block mt-2",
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+        ],
+        className="g-3 filter-group-row",
+    )
+    
+def create_edit_plot_parameters_content():
+    """Create the contents of the Edit Plot Parameters section."""
+    return [
+        create_plot_selection_row(),
+        create_plot_options_row(),
+    ]
+    
 
 # ---------------------------------------------------------------------------
 # Pre-load initial state so dropdowns are populated on first render
@@ -906,656 +1505,45 @@ layout = html.Div(
                 ),
                 html.Section(
                     [  
-                        html.Section(
-                            [
-                                # Main section heading
-                                section_header(
-                                    title="Dataset Filter",
-                                    tooltip_text=(
-                                        "Use the dataset filters to control which "
-                                        "data are included in your results."
-                                    ),
-                                    header_id="dataset-filter",
-                                    heading_id="dataset-filter-title",
-                                ),
-
-                                # Missing values explanation
-                                html.P(
-                                    [
-                                        (
-                                            "Some values are shown as "
-                                            "Not provided or Not "
-                                            "applicable. Learn what "
-                                            "Not provided and Not "
-                                            "applicable mean "
-                                        ),
-                                        html.A(
-                                            "here",
-                                            href="/about#missing-values",
-                                            **{
-                                                "aria-label": (
-                                                    "here: what Not provided and "
-                                                    "Not applicable "
-                                                    "mean (About page)"
-                                                ),
-                                            },
-                                        ),
-                                        ".",
-                                    ],
-                                    id="missing-values-note",
-                                    className="small",
-                                ),
-
-                                # =====================================================
-                                # ROW 1: Dataset | Sample Characteristics
-                                # =====================================================
-                                dbc.Row(
-                                    [
-                                        # Dataset
-                                        dbc.Col(
-                                            filter_group(
-                                                "Organism",
-                                                [
-                                                    html.Label(
-                                                        "Scientific name",
-                                                        id="scientific-name-label",
-                                                        className="fw-semibold",
-                                                    ),
-                                                    dcc.Dropdown(
-                                                        id="scientific-name-select",
-                                                        options=[
-                                                            {
-                                                                "label": name,
-                                                                "value": name,
-                                                            }
-                                                            for name in _all_scientific_names
-                                                        ],
-                                                        value=_all_scientific_names,
-                                                        multi=True,
-                                                    ),
-                                                ],
-                                            ),
-                                            md=4,
-                                        ),
-
-                                        # Sample Characteristics
-                                        dbc.Col(
-                                            filter_group(
-                                                "Sample Characteristics",
-                                                [
-                                                    dbc.Row(
-                                                        [
-                                                            # Sex
-                                                            dbc.Col(
-                                                                [
-                                                                    html.Label(
-                                                                        "Sex",
-                                                                        id="sex-select-label",
-                                                                        className="fw-semibold",
-                                                                    ),
-                                                                    dcc.Dropdown(
-                                                                        id="sex-select",
-                                                                        options=[
-                                                                            {
-                                                                                "label": s,
-                                                                                "value": s,
-                                                                            }
-                                                                            for s in _all_sexes
-                                                                        ],
-                                                                        value=_all_sexes,
-                                                                        multi=True,
-                                                                    ),
-                                                                    dbc.Checklist(
-                                                                        id="include-unknown-sex",
-                                                                        options=[
-                                                                            {
-                                                                                "label": (
-                                                                                    "Include datasets "
-                                                                                    "with sex "
-                                                                                    "Not provided or "
-                                                                                    "Not applicable"
-                                                                                ),
-                                                                                "value": "include",
-                                                                            }
-                                                                        ],
-                                                                        value=["include"],
-                                                                        className="mt-2",
-                                                                    ),
-                                                                ],
-                                                                md=6,
-                                                            ),
-
-                                                            # Age Range
-                                                            dbc.Col(
-                                                                [
-                                                                    html.Label(
-                                                                        "Age range",
-                                                                        className="fw-semibold",
-                                                                    ),
-                                                                    html.Div(
-                                                                        [
-                                                                            html.Label(
-                                                                                "Minimum",
-                                                                                htmlFor="age-min-input",
-                                                                                className="visually-hidden",
-                                                                            ),
-                                                                            dcc.Input(
-                                                                                id="age-min-input",
-                                                                                type="text",
-                                                                                inputMode="numeric",
-                                                                                debounce=True,
-                                                                                value=_age_min,
-                                                                                style={
-                                                                                    "flex": "1 1 0",
-                                                                                    "minWidth": "0",
-                                                                                },
-                                                                            ),
-                                                                            html.Span(
-                                                                                "–",
-                                                                                className="px-1",
-                                                                            ),
-                                                                            html.Label(
-                                                                                "Maximum",
-                                                                                htmlFor="age-max-input",
-                                                                                className="visually-hidden",
-                                                                            ),
-                                                                            dcc.Input(
-                                                                                id="age-max-input",
-                                                                                type="text",
-                                                                                inputMode="numeric",
-                                                                                debounce=True,
-                                                                                value=_age_max,
-                                                                                style={
-                                                                                    "flex": "1 1 0",
-                                                                                    "minWidth": "0",
-                                                                                },
-                                                                            ),
-                                                                            html.Label(
-                                                                                "Unit",
-                                                                                id="age-unit-label",
-                                                                                className=(
-                                                                                    "ms-2 fw-semibold "
-                                                                                    "text-nowrap"
-                                                                                ),
-                                                                            ),
-                                                                            dcc.Dropdown(
-                                                                                id="age-unit",
-                                                                                options=[
-                                                                                    {
-                                                                                        "label": "days",
-                                                                                        "value": "days",
-                                                                                    },
-                                                                                    {
-                                                                                        "label": "weeks",
-                                                                                        "value": "weeks",
-                                                                                    },
-                                                                                    {
-                                                                                        "label": "months",
-                                                                                        "value": "months",
-                                                                                    },
-                                                                                    {
-                                                                                        "label": "years",
-                                                                                        "value": "years",
-                                                                                    },
-                                                                                ],
-                                                                                value="days",
-                                                                                clearable=False,
-                                                                                style={
-                                                                                    "flex": "1.3 1 0",
-                                                                                    "minWidth": "110px",
-                                                                                },
-                                                                            ),
-                                                                        ],
-                                                                        className=(
-                                                                            "d-flex align-items-center "
-                                                                            "gap-2 mt-1"
-                                                                        ),
-                                                                    ),
-
-                                                                    dcc.Store(
-                                                                        id="age-range-days",
-                                                                        data=[_age_min, _age_max],
-                                                                    ),
-
-                                                                    dbc.Checklist(
-                                                                        id="include-unknown-age",
-                                                                        options=[
-                                                                            {
-                                                                                "label": (
-                                                                                    "Include datasets "
-                                                                                    "with age "
-                                                                                    "Not provided or "
-                                                                                    "Not applicable"
-                                                                                ),
-                                                                                "value": "include",
-                                                                            }
-                                                                        ],
-                                                                        value=["include"],
-                                                                        className="mt-2",
-                                                                    ),
-                                                                ],
-                                                                md=6,
-                                                                className="filter-field-divider",
-                                                            ),
-                                                        ],
-                                                        className="g-3",
-                                                    ),
-                                                ],
-                                            ),
-                                            md=8,
-                                        ),
-                                    ],
-                                    className="g-3 filter-group-row",
-                                ),
-
-                                # =====================================================
-                                # ROW 2: Genotype & Sample Type
-                                # =====================================================
-                                dbc.Row(
-                                    [
-                                        dbc.Col(
-                                            filter_group(
-                                                "Genotype & Sample Type",
-                                                [
-                                                    dbc.Row(
-                                                        [
-                                                            # Underlying Variant
-                                                            dbc.Col(
-                                                                [
-                                                                    html.Label(
-                                                                        "Underlying variant",
-                                                                        id="underlying-variant-label",
-                                                                        className="fw-semibold",
-                                                                    ),
-                                                                    dcc.Dropdown(
-                                                                        id="underlying-variant-select",
-                                                                        options=[
-                                                                            {
-                                                                                "label": v,
-                                                                                "value": v,
-                                                                            }
-                                                                            for v in (
-                                                                                _all_underlying_variants
-                                                                            )
-                                                                        ],
-                                                                        value=_all_underlying_variants,
-                                                                        multi=True,
-                                                                    ),
-                                                                    dbc.Checklist(
-                                                                        id="include-unknown-variant",
-                                                                        options=[
-                                                                            {
-                                                                                "label": (
-                                                                                    "Include datasets with "
-                                                                                    "underlying variant "
-                                                                                    "Not provided or "
-                                                                                    "Not applicable"
-                                                                                ),
-                                                                                "value": "include",
-                                                                            }
-                                                                        ],
-                                                                        value=["include"],
-                                                                        className="mt-2",
-                                                                    ),
-                                                                    dbc.Checklist(
-                                                                        id="require-wildtype",
-                                                                        options=[
-                                                                            {
-                                                                                "label": (
-                                                                                    "Only include "
-                                                                                    "datasets with "
-                                                                                    "matching "
-                                                                                    "wild-type samples"
-                                                                                ),
-                                                                                "value": "require",
-                                                                            }
-                                                                        ],
-                                                                        value=[],
-                                                                        className="mt-1",
-                                                                    ),
-                                                                ],
-                                                                md=6,
-                                                            ),
-
-                                                            # Sample Type
-                                                            dbc.Col(
-                                                                [
-                                                                    html.Label(
-                                                                        "Sample type",
-                                                                        id="sample-type-label",
-                                                                        className="fw-semibold",
-                                                                    ),
-                                                                    dcc.Dropdown(
-                                                                        id="sample-type-select",
-                                                                        options=[
-                                                                            {
-                                                                                "label": (
-                                                                                    _readable_sample_type(st)
-                                                                                ),
-                                                                                "value": st,
-                                                                            }
-                                                                            for st in _all_sample_types
-                                                                        ],
-                                                                        value=_all_sample_types,
-                                                                        multi=True,
-                                                                    ),
-                                                                ],
-                                                                md=6,
-                                                                className="filter-field-divider",
-                                                            ),
-                                                        ],
-                                                        className="g-3",
-                                                    ),
-                                                ],
-                                            ),
-                                            md=12,
-                                        ),
-                                    ],
-                                    className="g-3 filter-group-row",
-                                ),
-                            ],
-                            className="section-card dataset-filter-card",
+                        collapsible_section(
+                            title="Dataset Filter",
+                            section_id="dataset-filter-panel",
+                            tooltip_text=(
+                                "Use the dataset filters to control which "
+                                "data are included in your results."
+                            ),
+                            header_id="dataset-filter",
+                            heading_id="dataset-filter-title",
+                            initially_open=True,
+                            className="dataset-filter-card",
+                            children=create_dataset_filter_content(),
                         ),
-                        html.Div(
-                            [
-                                html.Div(
-                                    [
-                                        section_header(
-                                            "Found Dataset(s)",
-                                            header_id="found-dataset-heading",
-                                        ),
-                                        html.Label("Dataset", id="dataset-table-label"),
-                                        html.Span(
-                                            id="dataset-count",
-                                            style={
-                                                "marginLeft": "8px",
-                                                "color": "#555",
-                                                "fontSize": "0.9em",
-                                            },
-                                        ),
-                                        # Same muted style as the count, so the
-                                        # (n) explanation reads as part of that line.
-                                        html.Span(
-                                            " · Values in parentheses, (n), are "
-                                            "sample counts.",
-                                            id="sample-count-note",
-                                            style={
-                                                "color": "#555",
-                                                "fontSize": "0.9em",
-                                            },
-                                        ),
-                                    ],
-                                    style={"marginBottom": "4px"},
-                                ),
-                                html.Div(
-                                    [
-                                        html.Span(
-                                            "Showing only the datasets from the "
-                                            "data assistant's answer. "
-                                        ),
-                                        html.Button(
-                                            "Show all datasets",
-                                            id="clear-dataset-limit",
-                                            n_clicks=0,
-                                            className=(
-                                                "btn btn-link btn-sm p-0 align-baseline"
-                                            ),
-                                        ),
-                                    ],
-                                    id="dataset-limit-notice",
-                                    hidden=True,
-                                    className="small mb-2",
-                                ),
-                                html.Div(
-                                    html.Table(
-                                        [
-                                            html.Thead(
-                                                html.Tr(
-                                                    [
-                                                        html.Th("Select", scope="col"),
-                                                        html.Th(
-                                                            "BioProject ID", scope="col"
-                                                        ),
-                                                        html.Th(
-                                                            "Scientific Name (n)",
-                                                            scope="col",
-                                                        ),
-                                                        html.Th(
-                                                            "Underlying Variant (n)",
-                                                            scope="col",
-                                                        ),
-                                                        html.Th(
-                                                            "Sample Type (n)",
-                                                            scope="col",
-                                                        ),
-                                                        html.Th("Sex (n)", scope="col"),
-                                                        html.Th(
-                                                            "Groups (n)", scope="col"
-                                                        ),
-                                                        html.Th("Age (n)", scope="col"),
-                                                    ]
-                                                )
-                                            ),
-                                            html.Tbody(id="dataset-table-body"),
-                                        ],
-                                        id="dataset-table",
-                                        **{"aria-labelledby": "dataset-table-label"},
-                                    ),
-                                    id="dataset-table-wrapper",
-                                    style={"maxHeight": "650px", "overflowY": "auto"},
-                                    role="region",
-                                    tabIndex=0,
-                                    **{"aria-label": "Dataset selection table"},
-                                ),
-                                dcc.Store(
-                                    id="dataset-selected",
-                                    data=_datasets[0] if _datasets else None,
-                                ),
-                                dcc.Store(id="selected-gene-store", data=None),
-                                dcc.Store(id="url-gene-applied", data=False),
-                                # Datasets a chat link limited the table to
-                                # (None = no limit).
-                                dcc.Store(id="url-datasets", data=None),
-                            ],
-                            className="section-card",
-                            style={"marginBottom": "16px"},
+                        collapsible_section(
+                            title="Found Dataset(s)",
+                            section_id="found-datasets-panel",
+                            initially_open=True,
+                            children=create_found_datasets_content(),
+                            className="found-datasets-card",
                         ),
                     ],
-                    className="section-card",
                     **{"aria-labelledby": "dataset-filters-heading"},
                     style={"marginBottom": "32px"},
                 ),
                 html.Section(
                     [
-                    html.Section(
-                        [
-                            section_header(
-                                title="Edit Plot Parameters",
-                                tooltip_text=(
-                                    "Customize how your selected dataset "
-                                    "is displayed by adjusting the plotting "
-                                    "options below."
-                                ),
-                                header_id="edit-plot-parameters",
-                                heading_id="edit-plot-parameters-title",
-                            ),
-
-                            # =====================================================
-                            # ROW 1: Gene | Groups | Sample Type
-                            # =====================================================
-                            dbc.Row(
-                                [
-                                    # Gene
-                                    dbc.Col(
-                                        filter_group(
-                                            "Gene",
-                                            [
-                                                html.Label(
-                                                    "Gene",
-                                                    id="gene-select-label",
-                                                    htmlFor="gene-select",
-                                                    className="visually-hidden",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="gene-select",
-                                                    options=[
-                                                        {"label": g, "value": g}
-                                                        for g in _initial_genes
-                                                    ],
-                                                    value=(
-                                                        _initial_genes[0]
-                                                        if _initial_genes
-                                                        else None
-                                                    ),
-                                                    clearable=False,
-                                                ),
-                                            ],
-                                        ),
-                                        md=4,
-                                    ),
-
-                                    # Groups
-                                    dbc.Col(
-                                        filter_group(
-                                            "Groups",
-                                            [
-                                                html.Label(
-                                                    "Groups",
-                                                    id="group-select-label",
-                                                    htmlFor="group-select",
-                                                    className="visually-hidden",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="group-select",
-                                                    options=[
-                                                        {"label": g, "value": g}
-                                                        for g in _initial_genotypes
-                                                    ],
-                                                    value=_initial_genotypes,
-                                                    multi=True,
-                                                ),
-                                            ],
-                                        ),
-                                        md=4,
-                                    ),
-
-                                    # Sample Type
-                                    dbc.Col(
-                                        filter_group(
-                                            "Sample type",
-                                            [
-                                                html.Label(
-                                                    "Sample type",
-                                                    id="plot-sample-type-label",
-                                                    htmlFor="plot-sample-type-select",
-                                                    className="visually-hidden",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="plot-sample-type-select",
-                                                    options=sample_type_options,
-                                                    value=_sample_types,
-                                                    multi=True,
-                                                ),
-                                            ],
-                                        ),
-                                        md=4,
-                                    ),
-                                ],
-                                className="g-3 filter-group-row",
-                            ),
-
-                            # =====================================================
-                            # ROW 2: Sex | Age | Statistical Test
-                            # =====================================================
-                            dbc.Row(
-                                [
-                                    # Sex
-                                    dbc.Col(
-                                        filter_group(
-                                            "Sex",
-                                            [
-                                                html.Label(
-                                                    "Sex",
-                                                    id="plot-sex-label",
-                                                    htmlFor="plot-sex-select",
-                                                    className="visually-hidden",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="plot-sex-select",
-                                                    options=[
-                                                        {"label": s, "value": s}
-                                                        for s in _initial_sexes_for_plot
-                                                    ],
-                                                    value=_initial_sexes_for_plot,
-                                                    multi=True,
-                                                ),
-                                            ],
-                                        ),
-                                        md=4,
-                                    ),
-
-                                    # Age
-                                    dbc.Col(
-                                        filter_group(
-                                            "Age",
-                                            [
-                                                html.Label(
-                                                    "Age",
-                                                    id="plot-age-label",
-                                                    htmlFor="plot-age-select",
-                                                    className="visually-hidden",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="plot-age-select",
-                                                    options=_initial_age_ranges_for_plot,
-                                                    value=[
-                                                        opt["value"]
-                                                        for opt in _initial_age_ranges_for_plot
-                                                    ],
-                                                    multi=True,
-                                                ),
-                                            ],
-                                        ),
-                                        md=4,
-                                    ),
-
-                                    # Statistical Test
-                                    dbc.Col(
-                                        filter_group(
-                                            "Statistical test",
-                                            [
-                                                html.Label(
-                                                    "Add statistics",
-                                                    id="stat-test-label",
-                                                    htmlFor="stat-test",
-                                                    className="visually-hidden",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="stat-test",
-                                                    options=[
-                                                        {"label": "No", "value": "no"},
-                                                        {"label": "Yes", "value": "yes"},
-                                                    ],
-                                                    value="no",
-                                                    clearable=False,
-                                                ),
-                                                html.Small(
-                                                    "Mann-Whitney U for 2 groups, "
-                                                    "Kruskal-Wallis for 3 or more.",
-                                                    id="stat-test-help",
-                                                    className="text-muted d-block mt-2",
-                                                ),
-                                            ],
-                                        ),
-                                        md=4,
-                                    ),
-                                ],
-                                className="g-3 filter-group-row",
-                            ),
-                        ],
-                        className="section-card plot-parameters-card",
+                    collapsible_section(
+                        title="Edit Plot Parameters",
+                        section_id="edit-plot-parameters-panel",
+                        tooltip_text=(
+                            "Customize how your selected dataset "
+                            "is displayed by adjusting the plotting options below."
+                        ),
+                        header_id="edit-plot-parameters",
+                        heading_id="edit-plot-parameters-title",
+                        initially_open=True,
+                        className="plot-parameters-card",
+                        children=create_edit_plot_parameters_content(),
                     ),
-
                         html.Div(
                             [
                                 dbc.Button(
@@ -1700,7 +1688,6 @@ layout = html.Div(
     ],
     className="charts-page",
 )
-
 
 # ---------------------------------------------------------------------------
 # Clientside callback: toggle button -> switch plot / table view
