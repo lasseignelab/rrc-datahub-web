@@ -52,6 +52,7 @@ config.py           # Shared constants (VERSION, UPDATED, GITHUB_URL); bump on r
 pages/              # Multi-page Dash pages (one file per page)
 content/
   about/            # Markdown copy for the About page (one file per section; start at ####)
+  downloads/        # Markdown copy for the Downloads page (the dataset table)
 components/         # Reusable layout components (charts, filters, navbar, data chat)
 db/
   connection.py     # PostgreSQL connection setup (psycopg2 + python-dotenv)
@@ -267,7 +268,7 @@ An HTML report is generated at `test-reports/report.html` after each run (gitign
 - Use `dash_duo` fixtures for anything that requires a browser. Use plain pytest for pure Python logic.
 - Each `dash_duo` test calls `dash_duo.start_server(app)` as its first line.
 - Use `dash_duo.wait_for_element()` and `dash_duo.wait_for_text_to_equal()` — never `time.sleep()`.
-- Test file names mirror the module they test: `components/charts.py` → `tests/test_charts.py`.
+- Test file names mirror the module they test: `pages/analysis.py` → `tests/test_analysis.py`.
 
 ## Running the app
 

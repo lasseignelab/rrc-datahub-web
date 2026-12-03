@@ -230,7 +230,7 @@ def stat_summary(
 ) -> str:
     """Pick and run the test for the plotted groups; return a short summary.
 
-    Used for both the plot title and the Charts page caption. Both tests are
+    Used for both the plot title and the Analysis page caption. Both tests are
     rank-based, so raw and log-transformed values give the same p-value.
     """
     test_name, pval = stat_result(data, group_col, value_col, group_order)
@@ -251,7 +251,7 @@ def stat_result(
 
     The name is None with fewer than 2 groups. The p-value is None when the
     test cannot be computed (e.g. every value identical). Shared by the plot
-    title, the Charts captions and the CSV download so they always agree.
+    title, the Analysis page captions and the CSV download so they always agree.
     """
     group_order = list(group_order)
     stat_test = select_stat_test(len(group_order))

@@ -119,7 +119,7 @@ layout = html.Div(
             hidden=True,
         ),
         # Session storage keeps the conversation when the user follows a
-        # link to the charts page and comes back, or reloads, within the same
+        # link to the Analysis page and comes back, or reloads, within the same
         # tab; it is cleared when the tab closes and never shared across tabs.
         dcc.Store(id="data-chat-history", data=[], storage_type="session"),
         # Stays in memory: if it were restored after a reload mid-answer, the

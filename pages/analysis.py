@@ -1,4 +1,4 @@
-# Charts page: TPM violin plot driven by the PostgreSQL database.
+# Analysis page: TPM violin plot driven by the PostgreSQL database.
 # flake8: noqa: E501
 
 import logging
@@ -569,8 +569,8 @@ def _resolve_url_gene(url_search: str | None) -> str | None:
 
 
 # Dataset-filter query parameters that the home-page data chat puts in its
-# chart links (built by components.chat_assistant.build_chart_link). Each may
-# repeat, e.g. ?sex=female&sex=male.
+# Analysis page links (built by components.chat_assistant.build_analysis_link).
+# Each may repeat, e.g. ?sex=female&sex=male.
 _URL_LIST_FILTERS = ("scientific_name", "sex", "underlying_variant", "sample_type")
 
 
@@ -584,7 +584,7 @@ def _parse_url_number(raw: str | None) -> float | None:
 
 
 def _parse_url_filters(url_search: str | None) -> dict:
-    """Return the dataset-filter settings carried in a charts URL query.
+    """Return the dataset-filter settings carried in an Analysis page URL query.
 
     Keys: "datasets" (upper-cased BioProject accessions from the
     comma-separated ?datasets= list, in the order given), one list per name
@@ -1614,7 +1614,7 @@ layout = html.Div(
         # ---- Contact, partner logos, and version footer ----
         footer(),
     ],
-    className="charts-page",
+    className="analysis-page",
 )
 
 
@@ -1876,7 +1876,7 @@ def filter_gene_options(search, current_gene, url_search):
 
     The gene supplied in the URL is also included so that a gene selected
     from the landing-page search remains visible in the dropdown when the
-    charts page loads.
+    Analysis page loads.
     """
     genes = _search_genes(search or "")
 

@@ -1026,62 +1026,62 @@ color:#000000;
 }
 
 /* ==========================================================================
-library page
+Downloads page
 ========================================================================== */
-/* Dataset Library page header spacing */
-.library-header-wrapper {
+/* Downloads page header spacing */
+.downloads-header-wrapper {
     margin: 1.5rem 2rem 1.5rem;
 }
 
 /* Lines the content up with the page header above it. */
-.library-content {
+.downloads-content {
     padding: 0 2rem;
 }
 
-/* ---- Datasets table (content/library/datasets.md) ---- */
+/* ---- Datasets table (content/downloads/datasets.md) ---- */
 
-.library-markdown {
+.downloads-markdown {
     line-height: 1.65;
 }
 
-.library-markdown p:last-child {
+.downloads-markdown p:last-child {
     margin-bottom: 0;
 }
 
-.library-markdown table {
+.downloads-markdown table {
     border-collapse: collapse;
     margin-bottom: 1rem;
 }
 
-.library-markdown th,
-.library-markdown td {
+.downloads-markdown th,
+.downloads-markdown td {
     border: 1px solid #ccc;
     padding: 6px 10px;
     text-align: left;
 }
 
-.library-markdown th {
+.downloads-markdown th {
     background-color: #f0f0f0;
     text-align: center;
     vertical-align: middle;
 }
 
-.library-markdown td:first-child a {
+.downloads-markdown td:first-child a {
     font-family: "IBM Plex Mono", var(--bs-font-monospace);
     font-size: 0.9em;
 }
 
-.library-markdown td:last-child {
+.downloads-markdown td:last-child {
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.library-markdown tbody tr:nth-child(even) {
+.downloads-markdown tbody tr:nth-child(even) {
     background-color: #F7F9F8;
 }
 
 @media (max-width: 576px) {
-    .library-content {
+    .downloads-content {
         padding: 0 1rem;
     }
 }
@@ -1089,7 +1089,7 @@ library page
 
 
 /* ==========================================================================
-Charts page
+Analysis page
 ========================================================================== */
 
 
@@ -1902,7 +1902,7 @@ textarea.data-chat-input:focus-visible {
   }
 }
 
-/* Text description under the Charts violin plot (also announced via
+/* Text description under the Analysis violin plot (also announced via
    role="status" on its inner span). */
 .plot-caption {
     margin-top: 0.5rem;

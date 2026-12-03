@@ -2,7 +2,7 @@
 # with its original publication, underlying variant, sample type, age and
 # sample count.
 #
-# The table lives in content/library/datasets.md so it can be updated without
+# The table lives in content/downloads/datasets.md so it can be updated without
 # touching layout code; the count line above it comes from config, so the
 # Downloads, Home and About pages agree.
 
@@ -25,12 +25,12 @@ register_page(
 
 log = logging.getLogger(__name__)
 
-CONTENT_DIR = Path(__file__).resolve().parent.parent / "content" / "library"
-DATASETS_HEADING_ID = "library-datasets-heading"
+CONTENT_DIR = Path(__file__).resolve().parent.parent / "content" / "downloads"
+DATASETS_HEADING_ID = "downloads-datasets-heading"
 
 
 def _load_markdown(slug: str) -> str:
-    """Read a markdown body for the Downloads page from content/library/."""
+    """Read a markdown body for the Downloads page from content/downloads/."""
     return (CONTENT_DIR / f"{slug}.md").read_text(encoding="utf-8")
 
 
@@ -55,14 +55,16 @@ def _datasets_section() -> html.Section:
             # inside this box, which keyboard users can focus and scroll
             # (WCAG 1.4.10 allows two-direction scrolling for data tables).
             html.Div(
-                dcc.Markdown(_load_markdown("datasets"), className="library-markdown"),
-                className="table-scroll library-datasets-table",
+                dcc.Markdown(
+                    _load_markdown("datasets"), className="downloads-markdown"
+                ),
+                className="table-scroll downloads-datasets-table",
                 tabIndex="0",
                 role="region",
                 **{"aria-label": "Dataset table, scrolls horizontally"},
             ),
         ],
-        className="section-card library-datasets",
+        className="section-card downloads-datasets",
         **{"aria-labelledby": DATASETS_HEADING_ID},
     )
 
@@ -78,16 +80,16 @@ layout = html.Div(
                 title="Dataset Library",
                 description="Browse and explore all available PKD research datasets.",
             ),
-            className="library-header-wrapper",
+            className="downloads-header-wrapper",
         ),
         # Main page content - contained
         dbc.Container(
             [_datasets_section()],
             fluid=True,
-            className="library-content",
+            className="downloads-content",
         ),
         # Footer
         footer(),
     ],
-    className="library-page",
+    className="downloads-page",
 )

@@ -28,7 +28,7 @@ Section Card (Custom CSS Box)-
 Section Card background: #fff
 Section Card Border: #d8dee2
 
-Multiselect Option Selector (Charts Page)-
+Multiselect Option Selector (Analysis Page)-
 #495057
 #212529
 #f1f3f5 

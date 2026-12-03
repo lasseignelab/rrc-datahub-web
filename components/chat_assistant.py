@@ -95,13 +95,13 @@ min_age_days/max_age_days to filter by age.
 - Expression is reported in TPM (transcripts per million) from salmon.
 
 When an answer names datasets or a gene, end it with a link to the Analysis \
-page (/analysis). Always get the link from chart_link and never write an \
-Analysis URL yourself. Pass chart_link the datasets your answer names (most relevant \
-first), the gene if there is one, and the scientific_name, sex, \
-underlying_variant, sample_type and age filters you searched with, so the \
+page (/analysis). Always get the link from analysis_link and never write an \
+Analysis URL yourself. Pass analysis_link the datasets your answer names \
+(most relevant first), the gene if there is one, and the scientific_name, \
+sex, underlying_variant, sample_type and age filters you searched with, so the \
 Analysis page opens with the same dataset filters selected. Write the link as \
 relative Markdown, e.g. [View Pkd1 plots for these datasets](/analysis?...), \
-using the url exactly as chart_link returns it.
+using the url exactly as analysis_link returns it.
 
 Keep answers short and readable: lead with the direct answer, then a \
 compact table or list when there are several datasets or groups. Report \
@@ -109,7 +109,7 @@ sample counts so readers can judge how much data supports a number.\
 """
 
 
-def build_chart_link(
+def build_analysis_link(
     datasets: list[str],
     gene: str | None = None,
     scientific_name: list[str] | None = None,
@@ -120,7 +120,7 @@ def build_chart_link(
     max_age_days: float | None = None,
 ) -> str:
     """Return a relative /analysis URL that opens with the given dataset limit,
-    gene and dataset filters. pages/charts.py parses these parameters
+    gene and dataset filters. pages/analysis.py parses these parameters
     (_parse_url_filters); the parameter names must stay in step with it.
 
     Built here, not by the model, so values with spaces or symbols are
@@ -149,9 +149,9 @@ def build_chart_link(
     return "/analysis?" + urlencode(params) if params else "/analysis"
 
 
-def _chart_link(**arguments) -> dict:
-    """Tool wrapper: return the charts URL as a JSON-ready dict."""
-    return {"url": build_chart_link(**arguments)}
+def _analysis_link(**arguments) -> dict:
+    """Tool wrapper: return the Analysis page URL as a JSON-ready dict."""
+    return {"url": build_analysis_link(**arguments)}
 
 
 # Each tool name maps to the Python function that runs it. The model's
@@ -162,7 +162,7 @@ TOOL_FUNCTIONS: dict[str, Callable[..., dict]] = {
     "find_datasets": chat_tools.find_datasets,
     "describe_dataset": chat_tools.describe_dataset,
     "gene_expression_summary": chat_tools.gene_expression_summary,
-    "chart_link": _chart_link,
+    "analysis_link": _analysis_link,
 }
 
 _FIELD_SCHEMA = {"type": "string", "enum": list(SAMPLE_FIELD_NAMES)}
@@ -258,7 +258,7 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
         required=["gene"],
     ),
     _tool(
-        "chart_link",
+        "analysis_link",
         "Build the link to the Analysis page (/analysis) for an answer. It "
         "opens with its dataset table limited to `datasets`, the first of "
         "them selected for plotting, `gene` selected, and its dataset filters "
