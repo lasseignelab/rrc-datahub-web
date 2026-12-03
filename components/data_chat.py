@@ -260,12 +260,12 @@ def render_log(history, pending=None):
     for turn in history:
         if turn["role"] == "user":
             entries.append(
-            _message(
-                "You",
-                html.P(turn["content"], style={"whiteSpace": "pre-wrap"}),
-                "data-chat-user",
+                _message(
+                    "You",
+                    html.P(turn["content"], style={"whiteSpace": "pre-wrap"}),
+                    "data-chat-user",
+                )
             )
-        )
         else:
             entries.append(
                 _message(

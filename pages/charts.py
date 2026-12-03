@@ -27,7 +27,6 @@ from sqlalchemy import and_, func, or_
 from components.collapsible_section import collapsible_section
 from components.footer import footer
 from components.page_header import create_page_header
-from components.section_header import section_header
 from components.tpm_heatmap_plotly import (
     MISSING_LABELS,
     SEX_PALETTE,
@@ -2729,7 +2728,8 @@ def update_table(
         return (
             "No expression data found for the current selection.",
             [],
-            {"display": "none"},
+            [],
+            "",
         )
 
     df = df[df["genotype"].isin(selected_groups)]
