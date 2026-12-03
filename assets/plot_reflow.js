@@ -36,8 +36,55 @@
     }
 
     // "Pkhd1Cre; Pkd2 F/F (n=3)" -> "Pkhd1Cre;<br>Pkd2 F/F<br>(n=3)"
-    function wrapLabel(name) {
-        return String(name).replace(/; /g, ";<br>").replace(/ \(n=/, "<br>(n=");
+    function wrapLabel(name, maxWidth) {
+        maxWidth = maxWidth || 24;
+
+        var text = String(name);
+        var countMatch = text.match(/ \(n=\d+\)$/);
+        var count = countMatch ? countMatch[0] : "";
+
+        if (count) {
+            text = text.slice(0, -count.length);
+        }
+
+        var words = text.split(" ");
+        var lines = [];
+        var currentLine = "";
+
+        words.forEach(function (word) {
+            // Break unusually long words without removing any characters.
+            while (word.length > maxWidth) {
+                if (currentLine) {
+                    lines.push(currentLine);
+                    currentLine = "";
+                }
+                lines.push(word.slice(0, maxWidth));
+                word = word.slice(maxWidth);
+            }
+
+            if (!word) { return; }
+
+            var candidate = currentLine
+                ? currentLine + " " + word
+                : word;
+
+            if (candidate.length > maxWidth && currentLine) {
+                lines.push(currentLine);
+                currentLine = word;
+            } else {
+                currentLine = candidate;
+            }
+        });
+
+        if (currentLine) {
+            lines.push(currentLine);
+        }
+
+        if (count) {
+            lines.push(count.trim());
+        }
+
+        return lines.join("<br>");
     }
 
     function narrowLayout(plotEl) {
@@ -91,10 +138,67 @@
     // for the PNG download.
     window.violinWideLayout = function (plotEl) {
         var layout = JSON.parse(JSON.stringify(plotEl.layout || {}));
+
+    window.violinWideData = function (plotEl) {
+        return (plotEl.data || []).map(function (trace) {
+            var copy = Object.assign({}, trace);
+
+            if (trace.type === "violin") {
+                copy.name = wrapLabel(trace.name, 28);
+            }
+
+            return copy;
+        });
+    };
+
+        // Restore the original layout first if the browser is in narrow mode.
         if (isNarrow(plotEl)) {
             var saved = plotEl._reflowSaved;
-            Object.keys(saved).forEach(function (k) { setPath(layout, k, saved[k]); });
+            Object.keys(saved).forEach(function (k) {
+                setPath(layout, k, saved[k]);
+            });
         }
+
+        // Use the accessible, wrapped-label layout for PNG exports.
+        var violins = (plotEl.data || []).filter(function (trace) {
+            return trace.type === "violin";
+        });
+
+        var ticktext = violins.map(function (trace) {
+            return wrapLabel(trace.name);
+        });
+
+        var maxLines = ticktext.reduce(function (max, label) {
+            return Math.max(max, label.split("<br>").length);
+        }, 1);
+
+        layout.xaxis = layout.xaxis || {};
+        layout.xaxis.tickmode = "array";
+        layout.xaxis.tickvals = violins.map(function (_, index) {
+            return index;
+        });
+        layout.xaxis.ticktext = ticktext;
+        layout.xaxis.tickangle = 0;
+        layout.xaxis.title = {
+            text: layout.xaxis.title && layout.xaxis.title.text
+                ? layout.xaxis.title.text
+                : "Group",
+            standoff: 15
+        };
+
+        layout.showlegend = true;
+        layout.legend = Object.assign({}, layout.legend, {
+            orientation: "h",
+            x: 0,
+            xanchor: "left",
+            y: -0.35,
+            yanchor: "top"
+        });
+
+        layout.margin = Object.assign({}, layout.margin, {
+            b: Math.max(150, 100 + maxLines * 22)
+        });
+
         return layout;
     };
 

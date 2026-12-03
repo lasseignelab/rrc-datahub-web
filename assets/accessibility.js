@@ -230,9 +230,19 @@
         // using the narrow (400% zoom) layout from plot_reflow.js.
         var figure = plotEl;
         if (typeof window.violinWideLayout === "function") {
-            figure = { data: plotEl.data, layout: window.violinWideLayout(plotEl) };
+            figure = {
+                data: window.violinWideData
+                    ? window.violinWideData(plotEl)
+                    : plotEl.data,
+                layout: window.violinWideLayout(plotEl)
+            };
         }
-        window.Plotly.toImage(figure, { format: "png", width: 1000, height: 600, scale: 3 })
+        window.Plotly.toImage(figure, {
+            format: "png",
+            width: 1600,
+            height: 900,
+            scale: 2
+        })
             .then(function (dataUrl) {
                 var a = document.createElement("a");
                 a.download = filename + ".png";

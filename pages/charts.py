@@ -1525,25 +1525,26 @@ layout = html.Div(
                             children=create_found_datasets_content(),
                             className="found-datasets-card",
                         ),
+                        
+                        collapsible_section(
+                            title="Edit Plot Parameters",
+                            section_id="edit-plot-parameters-panel",
+                            tooltip_text=(
+                                "Customize how your selected dataset "
+                                "is displayed by adjusting the plotting options below."
+                            ),
+                            header_id="edit-plot-parameters",
+                            heading_id="edit-plot-parameters-title",
+                            initially_open=True,
+                            className="plot-parameters-card",
+                            children=create_edit_plot_parameters_content(),
+                        ),
                     ],
                     **{"aria-labelledby": "dataset-filters-heading"},
                     style={"marginBottom": "32px"},
                 ),
                 html.Section(
                     [
-                    collapsible_section(
-                        title="Edit Plot Parameters",
-                        section_id="edit-plot-parameters-panel",
-                        tooltip_text=(
-                            "Customize how your selected dataset "
-                            "is displayed by adjusting the plotting options below."
-                        ),
-                        header_id="edit-plot-parameters",
-                        heading_id="edit-plot-parameters-title",
-                        initially_open=True,
-                        className="plot-parameters-card",
-                        children=create_edit_plot_parameters_content(),
-                    ),
                         html.Div(
                             [
                                 dbc.Button(

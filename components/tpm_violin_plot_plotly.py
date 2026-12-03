@@ -15,6 +15,7 @@ from typing import Optional, Sequence, Union
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import textwrap
 from scipy import stats
 
 DEFAULT_COLORS = [
@@ -24,6 +25,17 @@ DEFAULT_COLORS = [
     "#e78ac3",
     "#a6d854",
 ]
+
+def _wrap_group_label(label: str, width: int = 20) -> str:
+    """Wrap long group labels without removing any of their text."""
+    return "<br>".join(
+        textwrap.wrap(
+            str(label),
+            width=width,
+            break_long_words=True,
+            break_on_hyphens=False,
+        )
+    )
 
 
 def plot_tpm_violin_plotly(
@@ -126,15 +138,34 @@ def plot_tpm_violin_plotly(
     full_title = build_title(title, dataset_accession, stat_label)
 
     axis_label = group_label if group_label is not None else group_col
+
+    # Wrap long group labels while preserving their full names.
+    wrapped_group_order = [
+        _wrap_group_label(str(group)) for group in group_order
+    ]
+
+    # Determine how many lines the longest label needs.
+    max_label_lines = max(
+        (label.count("<br>") + 1 for label in wrapped_group_order),
+        default=1,
+    )
+
+    # Allocate additional space for wrapped labels and the axis title.
+    bottom_margin = max(160, 110 + (max_label_lines * 22))
+    title_standoff = 10 + (max_label_lines * 18)
+
     fig.update_layout(
         title=dict(text=full_title, x=0.05, xanchor="left"),
-        xaxis_title=axis_label,
-        yaxis_title=ylabel,
         xaxis=dict(
+            title=dict(
+                text=axis_label,
+                standoff=title_standoff,
+            ),
             tickmode="array",
             tickvals=list(range(len(group_order))),
-            ticktext=list(group_order),
+            ticktext=wrapped_group_order,
         ),
+        yaxis_title=ylabel,
         violingap=0.3,
         violinmode="overlay",
         boxmode="overlay",
@@ -150,7 +181,7 @@ def plot_tpm_violin_plotly(
         ),
         font=dict(family="Arial", size=13),
         autosize=True,
-        margin=dict(b=160),
+        margin=dict(b=bottom_margin),
     )
     fig.update_xaxes(showgrid=False, linecolor="black", ticks="outside")
     fig.update_yaxes(
@@ -285,3 +316,5 @@ def _run_stat_test(
     raise ValueError(
         f"Unknown stat_test: {stat_test!r}. Use 'mannwhitney' or 'kruskal'."
     )
+    
+    
