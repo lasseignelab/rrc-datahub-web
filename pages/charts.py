@@ -1564,7 +1564,7 @@ layout = html.Div(
                                     style={"display": "none"},
                                 ),
                             ],
-                            className="my-4 d-flex justify-content-center",
+                            className="mt-2 mb-4 d-flex justify-content-center",
                         ),
                         html.Section(
                             [

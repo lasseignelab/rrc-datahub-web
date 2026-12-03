@@ -166,6 +166,8 @@ Custom Components
 /* Secondary dark gray button */
 .btn-gray {
     background-color: var(--dark-gray);
+    padding: 0.65rem 1.25rem !important;
+    font-size: 1rem !important;
     border-color: var(--dark-gray);
     color: #FFFFFF;
     transition: background-color 0.2s ease,
@@ -218,10 +220,10 @@ Custom Components
 .collapsible-section-summary {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.10rem;
 
     width: 100%;
-    padding: 1rem 1.5rem;
+    padding: 0.65rem 0.5rem;
     margin: 0;
 
     background: #ffffff;
@@ -299,11 +301,6 @@ Custom Components
     color: var(--bs-primary);
 }
 
-/* Divider below expanded heading */
-.collapsible-section[open]
-> .collapsible-section-summary {
-    border-bottom: 1px solid #D9E1E7;
-}
 
 /* Keyboard focus */
 .collapsible-section-summary:focus-visible,
