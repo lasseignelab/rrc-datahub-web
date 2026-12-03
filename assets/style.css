@@ -81,6 +81,11 @@ Custom Components
     box-shadow: 0 2px 6px rgba(37, 89, 89, 0.10);
 }
 
+/* Missing-value information */
+#missing-values-note {
+    margin-bottom: 1.25rem;
+}
+
 .section-info-button {
     display: inline-flex;
     align-items: center;
@@ -200,6 +205,117 @@ Custom Components
     font-size: 1.05rem;
     margin-bottom: 0;
     line-height: 1.6;
+}
+
+/* Collapsible section information icon */
+
+.collapsible-section {
+    position: relative;
+    overflow: hidden;
+}
+
+/* Header */
+.collapsible-section-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+
+    width: 100%;
+    padding: 1rem 1.5rem;
+    margin: 0;
+
+    background: #ffffff;
+    color: var(--bs-body-color);
+
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    box-sizing: border-box;
+
+    transition: background-color 0.2s ease;
+}
+
+/* Remove default browser arrow */
+.collapsible-section-summary::-webkit-details-marker {
+    display: none;
+}
+
+.collapsible-section-summary::marker {
+    content: "";
+}
+
+/* Heading text */
+.collapsible-section-title {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--bs-body-color);
+}
+
+/* Information icon beside title */
+.collapsible-section-info {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 2px;
+    border: none;
+    background: transparent;
+
+    color: var(--bs-secondary-color);
+    font-size: 1.3rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* Chevron on the far right */
+.collapsible-section-summary::after {
+    content: "";
+    flex-shrink: 0;
+
+    width: 10px;
+    height: 10px;
+    margin-left: auto;
+
+    border-right: 2px solid #64748b;
+    border-bottom: 2px solid #64748b;
+
+    transform: rotate(45deg);
+    transition: transform 0.2s ease;
+}
+
+/* Chevron points upward when expanded */
+.collapsible-section[open]
+.collapsible-section-summary::after {
+    transform: rotate(225deg);
+}
+
+/* Hover */
+.collapsible-section-summary:hover {
+    background: #f8faf9;
+}
+
+.collapsible-section-info:hover {
+    color: var(--bs-primary);
+}
+
+/* Divider below expanded heading */
+.collapsible-section[open]
+> .collapsible-section-summary {
+    border-bottom: 1px solid #D9E1E7;
+}
+
+/* Keyboard focus */
+.collapsible-section-summary:focus-visible,
+.collapsible-section-info:focus-visible {
+    outline: 3px solid var(--bs-primary);
+    outline-offset: -3px;
+    border-radius: 4px;
+}
+
+/* Section content */
+.collapsible-section-content {
+    padding: 1.5rem 1.75rem;
 }
 
 
@@ -734,7 +850,6 @@ Home page
     margin: 0;
 }
 
-
 /* ---- Hero ---- */
 
 .hero-section {
@@ -790,13 +905,6 @@ Home page
 
   pointer-events: none;
 }
-
-
-
-
-
-
-
 
 /* Platform Overview — full-width white section */
 .about-card {
@@ -1076,6 +1184,112 @@ Charts page
     font-size: 0.95rem;
     font-weight: 500;
     color: var(--text-color, #333333);
+}
+
+/* Main group outline */
+.dataset-filter-card .filter-group {
+    height: 100%;
+    background: #ffffff;
+    border: 1px solid #D9E1E7 !important;
+    border-radius: 10px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+/* Gray section title */
+.dataset-filter-card .filter-group-header {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 0.65rem 1rem !important;
+
+    background: #E9ECEF !important;
+    color: #212529 !important;
+
+    font-size: 1.15rem;
+    font-weight: 600 !important;
+    line-height: 1.3;
+
+    border-bottom: 1px solid #D9E1E7;
+    margin: 0;
+}
+
+/* White content area */
+.dataset-filter-card .filter-group-body {
+    background: #ffffff;
+    padding: 1rem !important;
+    box-sizing: border-box;
+}
+
+/* Spacing between grouped sections */
+.dataset-filter-card .filter-group-row {
+    margin-bottom: 1.25rem;
+}
+
+.dataset-filter-card .filter-group-row:last-child {
+    margin-bottom: 0;
+}
+
+/* Vertical dividers between paired filters */
+.dataset-filter-card .filter-field-divider {
+    border-left: 1px solid #D9E1E7 !important;
+    padding-left: 1.25rem !important;
+}
+
+/* Age unit label alignment */
+.filter-group-body label.text-nowrap {
+    display: inline-block;
+    margin-bottom: 0;
+}
+
+/*Styling around plot parameters dropdowns */
+.plot-parameters-card {
+    padding: 1.5rem 1.75rem;
+}
+
+.plot-parameters-card .filter-group {
+    height: 100%;
+    width: 100%;
+    background: #fff;
+    border: 1px solid #D9E1E7;
+    border-radius: 10px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.plot-parameters-card .filter-group-header {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 5px 16px !important;
+    margin: 0;
+
+    background: #E9ECEF;
+    color: #212529;
+    font-size: 1.1rem;
+    font-weight: 600;
+    line-height: 1.2;
+
+    border-bottom: 1px solid #D9E1E7;
+}
+
+.plot-parameters-card #stat-test-help {
+    margin-top: 4px !important;
+    line-height: 1.25;
+}
+.plot-parameters-card .filter-group-body {
+    background: #fff;
+    padding: 16px 16px 5px !important;
+    min-height: 88px !important;
+    box-sizing: border-box;
+}
+
+.plot-parameters-card .filter-group-row {
+    margin-bottom: 20px;
+}
+
+.plot-parameters-card .filter-group-row:last-child {
+    margin-bottom: 0;
 }
 
 /* ==========================================================================
@@ -1422,6 +1636,11 @@ Responsive
         margin-left: 0;
         transform: none;
     }
+
+    .dataset-filter-card .filter-group,
+    .plot-parameters-card .filter-group {
+        height: 100%;
+    }
 }
 
 /* ---- Tablet footer ---- */
@@ -1488,59 +1707,88 @@ Responsive
         margin-left: 0;
     }
 
-}
-
-
-/* -----Small phones---- */
-  @media screen and (max-width: 600px) {
-
-    /*---- Custom Content--- */
-    .tooltip-inner {
-      width: 220px;
-      max-width: calc(100vw - 30px);
+    .filter-field-divider {
+        border-left: none;
+        border-top: 1px solid #D9E1E7;
+        padding-left: calc(var(--bs-gutter-x) * 0.5);
+        padding-top: 1rem;
+        margin-top: 0.5rem;
     }
 
-   /* ----Navbar----- */
+    .dataset-filter-card .filter-group-row,
+    .plot-parameters-card .filter-group-row {
+        margin-bottom: 1rem;
+    }
+
+    .dataset-filter-card .filter-field-divider {
+        position: relative;
+        border-left: none !important;
+        padding-left: 12px !important;
+        padding-top: 1rem;
+        margin-top: 0.5rem;
+    }
+
+    .dataset-filter-card .filter-field-divider::before {
+        content: "";
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 0;
+        width: auto;
+        height: 0;
+        border-left: none;
+        border-top: 1px solid #D9E1E7;
+        transform: none;
+    }
+
+
+}
+
+/* ==========================================================
+   SMALL PHONES (600px and below)
+   ========================================================== */
+
+@media screen and (max-width: 600px) {
+
+    /* ------------------------------------------------------
+       TOOLTIP
+       ------------------------------------------------------ */
+
+    .tooltip-inner {
+        width: 220px;
+        max-width: calc(100vw - 30px);
+    }
+
+
+    /* ------------------------------------------------------
+       NAVBAR
+       ------------------------------------------------------ */
+
     .site-nav {
-      justify-content: flex-start;
-      gap: 14px;
-      min-height: 60px;
-      padding: 0 4%;
+        justify-content: flex-start;
+        gap: 14px;
+        min-height: 60px;
+        padding: 0 4%;
     }
 
     .mobile-menu {
-      display: block;
-      flex-shrink: 0;
+        display: block;
+        flex-shrink: 0;
     }
 
     .desktop-nav-links {
-      display: none;
+        display: none;
     }
 
     .site-brand {
-      font-size: 1.35rem;
+        font-size: 1.35rem;
     }
 
 
-  /* ----Overall Home page -----*/
-    .info-panel {
-    flex-direction: column;
-    align-items: flex-start;
-    }
+    /* ------------------------------------------------------
+       ABOUT SECTION
+       ------------------------------------------------------ */
 
-    .about-card {
-        padding: 1.5rem 1rem;
-    }
-
-    .about-section {
-        padding: 24px 1rem 30px;
-    }
-
-    .meta-col {
-    text-align: left;
-    }
-
-    /*--- About Section ---*/
     .about-card {
         padding: 2rem 1.25rem;
     }
@@ -1556,6 +1804,7 @@ Responsive
     .about-section {
         width: 100%;
         min-width: 0;
+        padding: 24px 1rem 30px;
     }
 
     .about-title {
@@ -1568,7 +1817,7 @@ Responsive
         line-height: 1.6;
     }
 
-    /* Change the divider from vertical to horizontal */
+    /* Vertical divider becomes horizontal */
     .about-divider {
         width: 100%;
         height: 1px;
@@ -1576,7 +1825,7 @@ Responsive
         background: #D8DEE8;
     }
 
-    /* Feature rows use the full width */
+    /* Feature list */
     .about-features {
         width: 100%;
         padding-left: 0;
@@ -1605,307 +1854,189 @@ Responsive
     }
 
 
+    /* ------------------------------------------------------
+       DATASET FILTER & EDIT PLOT PARAMETERS
+       ------------------------------------------------------ */
+
+    /* Outer containers */
+    .dataset-filter-card,
+    .plot-parameters-card {
+        padding: 1rem !important;
+    }
+
+    /* Spacing between filter groups */
+    .dataset-filter-card .filter-group-row,
+    .plot-parameters-card .filter-group-row {
+        margin-bottom: 0.85rem;
+    }
+
+    /* Group headers */
+    .dataset-filter-card .filter-group-header,
+    .plot-parameters-card .filter-group-header {
+        min-height: 36px;
+        padding: 6px 12px !important;
+        font-size: 1rem !important;
+    }
+
+    /* Group content */
+    .dataset-filter-card .filter-group-body,
+    .plot-parameters-card .filter-group-body {
+        padding: 12px !important;
+    }
+
+    /* Plot parameter cards */
+    .plot-parameters-card .filter-group-body {
+        min-height: 0 !important;
+    }
+
+    /* Filter labels */
+    .filter-group-body label {
+        font-size: 0.95rem;
+    }
+
+    /* Checkboxes */
+    .filter-group-body .form-check {
+        margin-top: 0.5rem;
+    }
+
+    .filter-group-body .form-check-label {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* Remove vertical dividers when fields stack */
+    .dataset-filter-card .filter-field-divider {
+        position: relative;
+        border-left: none !important;
+        border-top: 1px solid #D9E1E7 !important;
+        padding-left: 12px !important;
+        padding-top: 1rem;
+        margin-top: 0.5rem;
+    }
+
+    /* Disable desktop divider pseudo-element */
+    .dataset-filter-card .filter-field-divider::before {
+        display: none !important;
+    }
+
+    /* Age controls */
+    .age-range-controls {
+        flex-wrap: wrap;
+    }
 
 
-  /* -----Footer------ */
-  .info-panel {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 28px;
-      width: 100%;
-      padding: 28px 20px;
-      box-sizing: border-box;
-      text-align: center;
-  }
+    /* ------------------------------------------------------
+       FOOTER
+       ------------------------------------------------------ */
 
-  /* Contact section */
-  .info-panel .contact-col {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      width: 100%;
-      padding: 0 0 20px;
-      margin: 0;
-      border: none;
-      border-bottom: 1px solid #D8E2E2;
-      text-align: center;
-      box-sizing: border-box;
-  }
+    .info-panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        width: 100%;
+        padding: 28px 20px;
+        box-sizing: border-box;
+        text-align: center;
+    }
 
-  .info-panel .contact-col p {
-      width: 100%;
-      text-align: center;
-      overflow-wrap: anywhere;
-  }
+    /* Contact information */
+    .info-panel .contact-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        padding: 0 0 20px;
+        margin: 0;
+        border: none;
+        border-bottom: 1px solid #D8E2E2;
+        text-align: center;
+        box-sizing: border-box;
+    }
 
-  /* Logo container */
-  .info-panel .footer-logos {
-      display: flex;
-      flex-direction: column;
-      flex-wrap: nowrap;
-      align-items: center;
-      justify-content: center;
-      gap: 32px;
-      width: 100%;
-      padding: 12px 0;
-      margin: 0;
-      border: none;
-      box-sizing: border-box;
-  }
+    .info-panel .contact-col p {
+        width: 100%;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
 
-  /* Links around the logos */
-  .info-panel .footer-logos .logo-link {
-      flex: 0 0 auto;
-      max-width: 90%;
-  }
+    /* Footer logos */
+    .info-panel .footer-logos {
+        display: flex;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: center;
+        gap: 32px;
+        width: 100%;
+        padding: 12px 0;
+        margin: 0;
+        border: none;
+        box-sizing: border-box;
+    }
 
-  /* UAB and PKD RRC logos */
-  .info-panel .footer-logos img:not(.logo-lab) {
-      display: block;
-      flex: 0 0 auto;
-      width: auto !important;
-      height: 90px !important;
-      max-width: 100% !important;
-      margin: 0 auto;
-      object-fit: contain;
-  }
+    .info-panel .footer-logos .logo-link {
+        flex: 0 0 auto;
+        max-width: 90%;
+    }
 
-  /* Larger Lasseigne Lab logo */
-  .info-panel .footer-logos img.logo-lab {
-      display: block;
-      flex: 0 0 auto;
-      width: 120px !important;
-      height: 120px !important;
-      max-width: none !important;
-      margin: 0 auto;
-      object-fit: contain !important;
-  }
+    /* UAB and PKD RRC logos */
+    .info-panel .footer-logos img:not(.logo-lab) {
+        display: block;
+        flex: 0 0 auto;
+        width: auto !important;
+        height: 90px !important;
+        max-width: 100% !important;
+        margin: 0 auto;
+        object-fit: contain;
+    }
 
-  /* Version section */
-  .info-panel .meta-col {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      padding: 20px 0 0;
-      margin: 0;
-      border: none;
-      border-top: 1px solid #D8E2E2;
-      text-align: center;
-      box-sizing: border-box;
-  }
+    /* Lasseigne Lab logo */
+    .info-panel .footer-logos img.logo-lab {
+        display: block;
+        flex: 0 0 auto;
+        width: 120px !important;
+        height: 120px !important;
+        max-width: none !important;
+        margin: 0 auto;
+        object-fit: contain !important;
+    }
 
-  .info-panel .meta-col p {
-      width: 100%;
-      text-align: center;
-      overflow-wrap: anywhere;
-  }
+    /* Version information */
+    .info-panel .meta-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 20px 0 0;
+        margin: 0;
+        border: none;
+        border-top: 1px solid #D8E2E2;
+        text-align: center;
+        box-sizing: border-box;
+    }
+
+    .info-panel .meta-col p {
+        width: 100%;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 600px) {
+    .collapsible-section-summary {
+        padding: 0.9rem 1rem;
+    }
+
+    .collapsible-section-title {
+        font-size: 1.2rem;
+    }
+
+    .collapsible-section-content {
+        padding: 1rem;
+    }
+}
 
 }
 
-/* ---- Home-page data chat (components/data_chat.py) ---- */
-
-.data-chat {
-  width: 100%;
-  max-width: 850px;
-  margin: 0 auto;
-  text-align: left;
-}
-
-.data-chat-log {
-  /* Fills the window under the navbar, leaving room for the disclaimer,
-     question field and status line (about 270px in all), so the box and
-     the field stay on one screen; never shorter than 320px. */
-  max-height: max(320px, calc(100vh - 270px));
-  overflow-y: auto;
-  margin-bottom: 6px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bs-body-bg);
-}
-
-.data-chat-log-empty {
-  display: none;
-}
-
-.data-chat-message {
-  margin-bottom: 12px;
-}
-
-.data-chat-message:last-child {
-  margin-bottom: 0;
-}
-
-.data-chat-message p:last-child {
-  margin-bottom: 0;
-}
-
-.data-chat-speaker {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--meta);
-}
-
-.data-chat-user {
-  padding: 8px 12px;
-  border-radius: 8px;
-  /* Light grey, the same as other light-grey fills on the site. */
-  background: #f0f0f0;
-  color: var(--ink);
-}
-
-/* Keep the line breaks of a question typed on several lines. */
-.data-chat-user p {
-  white-space: pre-wrap;
-}
-
-.data-chat-assistant table {
-  margin: 8px 0;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-
-.data-chat-assistant th,
-.data-chat-assistant td {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-}
-
-.data-chat-label {
-  display: block;
-  margin-bottom: 6px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.data-chat-input-row {
-  display: flex;
-  gap: 10px;
-  /* Buttons stay level with the last line as the question field grows. */
-  align-items: flex-end;
-}
-
-.data-chat-input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* A one-line textarea that assets/data_chat_input.js grows as the user
-   types (up to 200px, then it scrolls). 40px matches the buttons. */
-textarea.data-chat-input {
-  display: block;
-  box-sizing: border-box;
-  height: 40px;
-  min-height: 40px;
-  padding: 6px 12px;
-  font-size: 18px;
-  line-height: 26px;
-  color: var(--ink);
-  background: var(--bs-body-bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  resize: none;
-  overflow-y: hidden;
-}
-
-textarea.data-chat-input:focus-visible {
-  outline: 2px solid var(--uab-green);
-  outline-offset: 1px;
-}
-
-.data-chat-new {
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 16px;
-  font-size: 16px;
-}
-
-/* How to send a question, under the field (there is no Ask button). */
-.data-chat-hint {
-  margin: 4px 0 0;
-  font-size: 0.85rem;
-  text-align: center;
-  color: var(--meta);
-}
-
-/* `hidden` would otherwise lose to Bootstrap's .btn display rule. */
-.data-chat-new[hidden] {
-  display: none;
-}
-
-/* On phones the question field gets its own line, buttons under it. */
-@media (max-width: 640px) {
-  .data-chat-input-row {
-    flex-wrap: wrap;
-  }
-
-  .data-chat-input {
-    flex-basis: 100%;
-  }
-}
-
-.data-chat-status {
-  min-height: 1.5rem;
-  margin-top: 8px;
-  text-align: center;
-  color: var(--meta);
-}
-
-/* Questions waiting for the current answer (data_chat.render_queue). */
-.data-chat-queued {
-  margin: 0;
-  text-align: center;
-  color: var(--meta);
-  font-style: italic;
-}
-
-.data-chat-disclaimer {
-  margin: 0 0 16px;
-  font-size: 0.85rem;
-  text-align: center;
-  color: var(--meta);
-}
-
-/* Stands in for the answer while it is on its way (data_chat.render_log);
-   the answer replaces it. The text stays at full contrast; only the
-   decorative dot in front of it pulses. */
-.data-chat-searching p {
-  font-style: italic;
-}
-
-.data-chat-searching p::before {
-  content: "";
-  display: inline-block;
-  width: 0.6em;
-  height: 0.6em;
-  margin-right: 0.5em;
-  border-radius: 50%;
-  background: var(--bs-primary);
-  vertical-align: middle;
-  animation: data-chat-searching-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes data-chat-searching-pulse {
-  50% { opacity: 0.25; transform: scale(0.7); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .data-chat-searching p::before {
-    animation: none;
-  }
-}
-
-/* Text description under the Charts violin plot (also announced via
-   role="status" on its inner span). */
-.plot-caption {
-    margin-top: 0.5rem;
-    font-size: 0.95rem;
-    color: #212529;
-}
