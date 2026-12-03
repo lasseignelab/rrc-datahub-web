@@ -143,23 +143,14 @@ def plot_tpm_violin_plotly(
     # Wrap long group labels while preserving their full names.
     wrapped_group_order = [_wrap_group_label(str(group)) for group in group_order]
 
-    # Determine how many lines the longest label needs.
-    max_label_lines = max(
-        (label.count("<br>") + 1 for label in wrapped_group_order),
-        default=1,
-    )
-
-    # Allocate additional space for wrapped labels and the axis title.
-    bottom_margin = max(160, 110 + (max_label_lines * 22))
-    title_standoff = 10 + (max_label_lines * 18)
-
+    # Plotly sizes the bottom margin (automargin) so the wrapped labels, the
+    # axis title and the legend never overlap, however many lines the labels
+    # need or however narrow the plot gets.
     fig.update_layout(
         title={"text": full_title, "x": 0.05, "xanchor": "left"},
         xaxis={
-            "title": {
-                "text": axis_label,
-                "standoff": title_standoff,
-            },
+            "title": {"text": axis_label, "standoff": 12},
+            "automargin": True,
             "tickmode": "array",
             "tickvals": list(range(len(group_order))),
             "ticktext": wrapped_group_order,
@@ -170,17 +161,20 @@ def plot_tpm_violin_plotly(
         boxmode="overlay",
         plot_bgcolor="white",
         paper_bgcolor="white",
+        # Anchored to the bottom of the figure, not the plot area, so the
+        # legend stays below the axis title at every size.
         legend={
             "title_text": axis_label,
             "orientation": "h",
-            "yanchor": "top",
-            "y": -0.25,
+            "yref": "container",
+            "yanchor": "bottom",
+            "y": 0,
             "xanchor": "left",
             "x": 0,
         },
         font={"family": "Arial", "size": 13},
         autosize=True,
-        margin={"b": bottom_margin},
+        margin={"b": 40},
     )
     fig.update_xaxes(showgrid=False, linecolor="black", ticks="outside")
     fig.update_yaxes(

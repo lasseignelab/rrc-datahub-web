@@ -122,6 +122,7 @@
     // focusable descendants, since screen readers read the description of
     // the element that has focus (WCAG 1.3.1 / 3.3.2).
     var DESCRIBED_BY_MAP = {
+        "heatmap-tracks": "heatmap-tracks-help",
         "stat-test": "stat-test-help",
     };
 
@@ -140,17 +141,30 @@
         });
     }
 
-    // dcc.Graph accepts no aria-* props. Expose the violin plot as a single
+    // dcc.Graph accepts no aria-* props. Expose the plot as a single
     // labelled image; the full text description (incl. stats) is the
-    // figcaption (#plot-caption) that follows it (WCAG 1.1.1).
+    // figcaption (#plot-caption) that follows it (WCAG 1.1.1). The same
+    // graph shows a violin plot (one gene) or a heatmap (several genes), so
+    // the label follows whichever is drawn.
     function labelViolinPlot() {
-        var el = document.getElementById("violin-plot");
-        if (el && !el.getAttribute("aria-label")) {
-            el.setAttribute("role", "img");
-            el.setAttribute(
-                "aria-label",
-                "Violin plot of TPM expression by group. Description follows."
-            );
+        var el = document.getElementById("expression-plot");
+        if (!el) { return; }
+        var plotEl = el.querySelector(".js-plotly-plot") || el;
+        var data = plotEl.data || [];
+        var heatmap = data.some(function (t) { return t.type === "heatmap"; });
+        // A figure with no traces is a message shown in place of the plot
+        // (see _message_figure in pages/charts.py); the caption repeats it.
+        var message = data.length === 0 &&
+            ((plotEl.layout || {}).annotations || []).length > 0;
+        var label = heatmap
+            ? "Heatmap of TPM expression for several genes by sample, with" +
+              " group, sex and age tracks. Description follows."
+            : message
+                ? "No plot shown. The reason follows."
+                : "Violin plot of TPM expression by group. Description follows.";
+        if (el.getAttribute("role") !== "img") { el.setAttribute("role", "img"); }
+        if (el.getAttribute("aria-label") !== label) {
+            el.setAttribute("aria-label", label);
         }
     }
 
@@ -217,7 +231,7 @@
     document.addEventListener("click", function (evt) {
         if (!evt.target || evt.target.id !== "download-png-btn") { return; }
         if (typeof window.Plotly === "undefined") { return; }
-        var wrapper = document.getElementById("violin-plot");
+        var wrapper = document.getElementById("expression-plot");
         if (!wrapper) { return; }
         var plotEl = wrapper.querySelector(".js-plotly-plot") || wrapper;
         if (!plotEl._fullData || plotEl._fullData.length === 0) { return; }
@@ -228,20 +242,37 @@
         // sharp in documents and slides; the smaller canvas keeps text legible.
         // Always export the desktop layout, even when the on-screen plot is
         // using the narrow (400% zoom) layout from plot_reflow.js.
+        // The heatmap's height grows with its gene count; export at that
+        // height so rows are not squashed, with its legend row centred for
+        // the export width. The violin plot exports at 1600x900 (scale 2)
+        // with its wide data so long x-axis labels are not cut off.
+        var heatmap = (plotEl.data || []).some(function (t) {
+            return t.type === "heatmap";
+        });
         var figure = plotEl;
-        if (typeof window.violinWideLayout === "function") {
+        var width = 1000;
+        var height = 600;
+        var scale = 3;
+        if (heatmap && typeof window.heatmapExportFigure === "function") {
+            figure = window.heatmapExportFigure(plotEl, width);
+            var exportLayout = figure.layout || plotEl.layout || {};
+            height = exportLayout.height || height;
+        } else if (typeof window.violinWideLayout === "function") {
             figure = {
                 data: window.violinWideData
                     ? window.violinWideData(plotEl)
                     : plotEl.data,
                 layout: window.violinWideLayout(plotEl)
             };
+            width = 1600;
+            height = 900;
+            scale = 2;
         }
         window.Plotly.toImage(figure, {
             format: "png",
-            width: 1600,
-            height: 900,
-            scale: 2
+            width: width,
+            height: height,
+            scale: scale
         })
             .then(function (dataUrl) {
                 var a = document.createElement("a");
