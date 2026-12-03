@@ -21,10 +21,9 @@ from dash import (
 )
 from sqlalchemy import and_, func, or_
 
+from components.collapsible_section import collapsible_section
 from components.footer import footer
 from components.page_header import create_page_header
-from components.section_header import section_header
-from components.collapsible_section import collapsible_section
 from components.tpm_violin_plot_plotly import (
     DEFAULT_COLORS,
     SUBTITLE_SEPARATOR,
@@ -811,6 +810,7 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
     values = [math.log10(r[0] + 1) for r in rows]
     return min(values), max(values)
 
+
 def filter_group(title, children):
     return html.Div(
         [
@@ -819,9 +819,12 @@ def filter_group(title, children):
         ],
         className="filter-group",
     )
+
+
 # ============================================================================
 # CHARTS PAGE COMPONENTS
 # ============================================================================
+
 
 # ----------------------------------------------------------------------------
 # 1. DATASET FILTER
@@ -839,15 +842,15 @@ def create_organism_filter():
             dcc.Dropdown(
                 id="scientific-name-select",
                 options=[
-                    {"label": name, "value": name}
-                    for name in _all_scientific_names
+                    {"label": name, "value": name} for name in _all_scientific_names
                 ],
                 value=_all_scientific_names,
                 multi=True,
             ),
         ],
     )
-    
+
+
 def create_sample_characteristics_filter():
     """Create the sex and age filter group."""
     return filter_group(
@@ -865,10 +868,7 @@ def create_sample_characteristics_filter():
                             ),
                             dcc.Dropdown(
                                 id="sex-select",
-                                options=[
-                                    {"label": s, "value": s}
-                                    for s in _all_sexes
-                                ],
+                                options=[{"label": s, "value": s} for s in _all_sexes],
                                 value=_all_sexes,
                                 multi=True,
                             ),
@@ -889,7 +889,6 @@ def create_sample_characteristics_filter():
                         ],
                         md=6,
                     ),
-
                     # Age filter
                     dbc.Col(
                         [
@@ -935,9 +934,7 @@ def create_sample_characteristics_filter():
                                     html.Label(
                                         "Unit",
                                         id="age-unit-label",
-                                        className=(
-                                            "ms-2 fw-semibold text-nowrap"
-                                        ),
+                                        className=("ms-2 fw-semibold text-nowrap"),
                                     ),
                                     dcc.Dropdown(
                                         id="age-unit",
@@ -993,6 +990,7 @@ def create_sample_characteristics_filter():
             ),
         ],
     )
+
 
 def create_genotype_sample_type_filter():
     """Create the underlying variant and sample type group."""
@@ -1051,7 +1049,6 @@ def create_genotype_sample_type_filter():
                         ],
                         md=6,
                     ),
-
                     # Sample type
                     dbc.Col(
                         [
@@ -1082,6 +1079,7 @@ def create_genotype_sample_type_filter():
         ],
     )
 
+
 def create_dataset_filter_content():
     """Create the contents of the Dataset Filter section."""
     missing_values_note = html.P(
@@ -1096,8 +1094,7 @@ def create_dataset_filter_content():
                 href="/about#missing-values",
                 **{
                     "aria-label": (
-                        "here: what Not provided and "
-                        "Not applicable mean (About page)"
+                        "here: what Not provided and Not applicable mean (About page)"
                     ),
                 },
             ),
@@ -1133,6 +1130,7 @@ def create_dataset_filter_content():
         ),
     ]
 
+
 # ----------------------------------------------------------------------------
 # 2. FOUND DATASET(S)
 # ----------------------------------------------------------------------------
@@ -1153,12 +1151,7 @@ def create_found_dataset_table():
         html.Table(
             [
                 html.Thead(
-                    html.Tr(
-                        [
-                            html.Th(column, scope="col")
-                            for column in columns
-                        ]
-                    )
+                    html.Tr([html.Th(column, scope="col") for column in columns])
                 ),
                 html.Tbody(id="dataset-table-body"),
             ],
@@ -1205,13 +1198,11 @@ def create_found_datasets_content():
             ],
             style={"marginBottom": "4px"},
         ),
-
         # Notice when results are limited by the data assistant
         html.Div(
             [
                 html.Span(
-                    "Showing only the datasets from the "
-                    "data assistant's answer. "
+                    "Showing only the datasets from the data assistant's answer. "
                 ),
                 html.Button(
                     "Show all datasets",
@@ -1224,10 +1215,8 @@ def create_found_datasets_content():
             hidden=True,
             className="small mb-2",
         ),
-
         # Dataset table
         create_found_dataset_table(),
-
         # Dataset selection and navigation stores
         dcc.Store(
             id="dataset-selected",
@@ -1247,6 +1236,7 @@ def create_found_datasets_content():
             data=None,
         ),
     ]
+
 
 # ----------------------------------------------------------------------------
 # 3. EDIT PLOT PARAMETERS
@@ -1271,11 +1261,7 @@ def create_plot_selection_row():
                                 {"label": gene, "value": gene}
                                 for gene in _initial_genes
                             ],
-                            value=(
-                                _initial_genes[0]
-                                if _initial_genes
-                                else None
-                            ),
+                            value=(_initial_genes[0] if _initial_genes else None),
                             clearable=False,
                         ),
                     ],
@@ -1328,7 +1314,8 @@ def create_plot_selection_row():
         ],
         className="g-3 filter-group-row",
     )
-    
+
+
 def create_plot_options_row():
     """Create the sex, age, and statistical test controls."""
     return dbc.Row(
@@ -1411,14 +1398,15 @@ def create_plot_options_row():
         ],
         className="g-3 filter-group-row",
     )
-    
+
+
 def create_edit_plot_parameters_content():
     """Create the contents of the Edit Plot Parameters section."""
     return [
         create_plot_selection_row(),
         create_plot_options_row(),
     ]
-    
+
 
 # ---------------------------------------------------------------------------
 # Pre-load initial state so dropdowns are populated on first render
@@ -1426,37 +1414,37 @@ def create_edit_plot_parameters_content():
 
 try:
     _all_scientific_names = _get_all_scientific_names()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load scientific names from database: %s", exc)
     _all_scientific_names = []
 
 try:
     _all_underlying_variants = _get_all_underlying_variants()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load underlying variants from database: %s", exc)
     _all_underlying_variants = []
 
 try:
     _all_sample_types = _get_all_sample_types()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load sample types from database: %s", exc)
     _all_sample_types = []
 
 try:
     _all_sexes = _get_all_sexes()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load sex values from database: %s", exc)
     _all_sexes = []
 
 try:
     _age_min, _age_max = _get_age_range_bounds()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load age range bounds from database: %s", exc)
     _age_min, _age_max = 0, 365
 
 try:
     _datasets = _get_datasets()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load datasets from database: %s", exc)
     _datasets = []
 
@@ -1473,7 +1461,7 @@ if _datasets:
         _initial_sample_types_for_plot = _get_sample_types_for_dataset(_datasets[0])
         _initial_sexes_for_plot = _get_sexes_for_dataset(_datasets[0])
         _initial_age_ranges_for_plot = _get_age_ranges_for_dataset(_datasets[0])
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         log.warning("Could not load initial plot parameter options: %s", exc)
 
 _sample_types = _initial_sample_types_for_plot
@@ -1504,7 +1492,7 @@ layout = html.Div(
                     ),
                 ),
                 html.Section(
-                    [  
+                    [
                         collapsible_section(
                             title="Dataset Filter",
                             section_id="dataset-filter-panel",
@@ -1525,7 +1513,6 @@ layout = html.Div(
                             children=create_found_datasets_content(),
                             className="found-datasets-card",
                         ),
-                        
                         collapsible_section(
                             title="Edit Plot Parameters",
                             section_id="edit-plot-parameters-panel",

@@ -10,12 +10,12 @@ import it from tpm_violin_plot.py as usual.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Union
+import textwrap
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import textwrap
 from scipy import stats
 
 DEFAULT_COLORS = [
@@ -25,6 +25,7 @@ DEFAULT_COLORS = [
     "#e78ac3",
     "#a6d854",
 ]
+
 
 def _wrap_group_label(label: str, width: int = 20) -> str:
     """Wrap long group labels without removing any of their text."""
@@ -42,18 +43,18 @@ def plot_tpm_violin_plotly(
     data: pd.DataFrame,
     group_col: str,
     value_col: str = "TPM",
-    group_order: Optional[Sequence[str]] = None,
-    palette: Optional[Union[dict, list]] = None,
+    group_order: Sequence[str] | None = None,
+    palette: dict | list | None = None,
     log_scale: bool = True,
     pseudocount: float = 1.0,
     point_size: float = 5.0,
     point_opacity: float = 0.7,
     jitter: float = 0.3,
-    title: Optional[str] = None,
+    title: str | None = None,
     show_n: bool = True,
     show_stats: bool = False,
-    group_label: Optional[str] = None,
-    dataset_accession: Optional[str] = None,
+    group_label: str | None = None,
+    dataset_accession: str | None = None,
 ) -> go.Figure:
     """Build a violin + box + jittered-points figure of TPM by group.
 
@@ -126,7 +127,7 @@ def plot_tpm_violin_plotly(
                 x=x_jittered,
                 y=grp_data,
                 mode="markers",
-                marker=dict(color="black", size=point_size, opacity=point_opacity),
+                marker={"color": "black", "size": point_size, "opacity": point_opacity},
                 name=name,
                 showlegend=False,
             )
@@ -140,9 +141,7 @@ def plot_tpm_violin_plotly(
     axis_label = group_label if group_label is not None else group_col
 
     # Wrap long group labels while preserving their full names.
-    wrapped_group_order = [
-        _wrap_group_label(str(group)) for group in group_order
-    ]
+    wrapped_group_order = [_wrap_group_label(str(group)) for group in group_order]
 
     # Determine how many lines the longest label needs.
     max_label_lines = max(
@@ -155,33 +154,33 @@ def plot_tpm_violin_plotly(
     title_standoff = 10 + (max_label_lines * 18)
 
     fig.update_layout(
-        title=dict(text=full_title, x=0.05, xanchor="left"),
-        xaxis=dict(
-            title=dict(
-                text=axis_label,
-                standoff=title_standoff,
-            ),
-            tickmode="array",
-            tickvals=list(range(len(group_order))),
-            ticktext=wrapped_group_order,
-        ),
+        title={"text": full_title, "x": 0.05, "xanchor": "left"},
+        xaxis={
+            "title": {
+                "text": axis_label,
+                "standoff": title_standoff,
+            },
+            "tickmode": "array",
+            "tickvals": list(range(len(group_order))),
+            "ticktext": wrapped_group_order,
+        },
         yaxis_title=ylabel,
         violingap=0.3,
         violinmode="overlay",
         boxmode="overlay",
         plot_bgcolor="white",
         paper_bgcolor="white",
-        legend=dict(
-            title_text=axis_label,
-            orientation="h",
-            yanchor="top",
-            y=-0.25,
-            xanchor="left",
-            x=0,
-        ),
-        font=dict(family="Arial", size=13),
+        legend={
+            "title_text": axis_label,
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.25,
+            "xanchor": "left",
+            "x": 0,
+        },
+        font={"family": "Arial", "size": 13},
         autosize=True,
-        margin=dict(b=bottom_margin),
+        margin={"b": bottom_margin},
     )
     fig.update_xaxes(showgrid=False, linecolor="black", ticks="outside")
     fig.update_yaxes(
@@ -199,9 +198,9 @@ SUBTITLE_SEPARATOR = " \u00b7 "
 
 
 def build_title(
-    title: Optional[str],
-    dataset_accession: Optional[str] = None,
-    stat_label: Optional[str] = None,
+    title: str | None,
+    dataset_accession: str | None = None,
+    stat_label: str | None = None,
 ) -> str:
     """Return the plot title: a main line plus an optional subtitle line.
 
@@ -222,7 +221,7 @@ def build_title(
     return f"{main}<br>{subtitle}" if main else subtitle
 
 
-def _resolve_palette(palette: Optional[Union[dict, list]], group_order: list) -> list:
+def _resolve_palette(palette: dict | list | None, group_order: list) -> list:
     if palette is None:
         return [
             DEFAULT_COLORS[i % len(DEFAULT_COLORS)] for i in range(len(group_order))
@@ -241,7 +240,7 @@ STAT_TEST_NAMES = {
 }
 
 
-def select_stat_test(n_groups: int) -> Optional[str]:
+def select_stat_test(n_groups: int) -> str | None:
     """Return the test key for ``n_groups`` groups, or None if fewer than 2.
 
     2 groups -> Mann-Whitney U; 3 or more -> Kruskal-Wallis.
@@ -277,7 +276,7 @@ def stat_result(
     group_col: str,
     value_col: str,
     group_order: Sequence[str],
-) -> tuple[Optional[str], Optional[float]]:
+) -> tuple[str | None, float | None]:
     """Pick and run the test for the plotted groups; return (name, p-value).
 
     The name is None with fewer than 2 groups. The p-value is None when the
@@ -300,7 +299,7 @@ def _run_stat_test(
     value_col: str,
     group_order: list,
     stat_test: str,
-) -> Optional[float]:
+) -> float | None:
     """Run ``stat_test`` across the groups; None if scipy cannot compute it."""
     groups = [data.loc[data[group_col] == g, value_col].values for g in group_order]
     try:
@@ -316,5 +315,3 @@ def _run_stat_test(
     raise ValueError(
         f"Unknown stat_test: {stat_test!r}. Use 'mannwhitney' or 'kruskal'."
     )
-    
-    
