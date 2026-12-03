@@ -4,6 +4,18 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-03
+
+### Dataset table moves from the About page to the Library page (branch `feature/move-dataset-table-to-library`)
+- `content/library/datasets.md` (new): the dataset table and its note on the "Underlying variant" and "Not provided" values, moved unchanged from `content/about/datasets.md`.
+- `content/about/datasets.md`: keeps the release summary and the "please also cite the original study" note, and now links to the [Dataset Library](/library) for the full list.
+- `pages/library.py`: renders a "Datasets" section card (H2) under the page header, with a summary line built from `config` (`VERSION`, `DATASET_COUNT`, `SAMPLE_COUNT`) and the table in a focusable, labelled `.table-scroll` region (`role="region"`, "Dataset table, scrolls horizontally"), so it scrolls inside its own box on phones and at 400% zoom (WCAG 1.4.10). Added a page title ("Dataset Library | PKD RRC DataHub"), a file header comment, and docstrings. Removed unused copies of `VERSION`/`UPDATED`/`GITHUB_URL`/`logo()` left over from the home page; the local `VERSION = "0.1"` was out of date and would have shadowed `config.VERSION`.
+- `assets/style.css`: the dataset-table rules (monospace accession links, centred sample counts, striped rows) move from `#datasets ~ .about-markdown` to `.library-markdown`, which also gets the base table borders and header shading. `.library-content` aligns the content with the page header.
+- Tests: new `tests/test_library.py` (one H1 then the H2, one table row per dataset in `config.DATASET_COUNT`, no markdown headings, focusable labelled scroll region, and a browser check that the table renders); `tests/test_about.py` checks the About section no longer has the table and links to `/library`.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-01
 
 ### Issue #59: stats result on the Charts table and in the CSV download
