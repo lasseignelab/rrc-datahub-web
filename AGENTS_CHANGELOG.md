@@ -6,6 +6,12 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-04
 
+### Pasted gene lists use the selected dataset's spelling (human datasets) (branch `feature/allow-pasting-multiple-genes`)
+- Bug: pasting into a human dataset often reported genes as "Not in this dataset". The `gene` table holds mouse and human genes, so "Pkd1" and "PKD1" are both rows; `_resolve_gene_names` matched case-insensitively across the whole table and kept whichever spelling the database returned last, and a mouse spelling was then dropped by the dataset filter.
+- `pages/analysis.py`: `_resolve_gene_names` takes an optional `bioproject` and then matches only genes with data in that dataset; a candidate spelled exactly like a gene keeps that spelling (also helps `?gene=` URLs). `add_pasted_genes` matches within the dataset first, then looks the leftover names up in the whole table to split "Not in this dataset" (shown in database spelling) from "Unknown gene names".
+- `tests/test_analysis.py`: `_stub_gene_table` models dataset genes and the bioproject argument; new tests for a human dataset ("pkd1" → "PKD1") and for the exact-spelling preference.
+- (Agent: Claude Opus 5.5)
+
 ### Pasted gene lists separate dataset misses from unknown names (branch `feature/allow-pasting-multiple-genes`)
 - `pages/analysis.py`: `add_pasted_genes` now reports names that were not added in two groups: real genes with no data in the selected dataset ("Not in this dataset: ...") and names that match no gene ("Unknown gene names: ..."). The separator hint follows only the unknown names, since run-together names such as "AppApoe" land there. With nothing added the status starts "No genes added." and the text stays in the box. Report text built by the new helper `_pasted_genes_not_added_report`.
 - `tests/test_analysis.py`: expected messages updated; new tests for a mixed paste (added, not in dataset, unknown) and for a paste with only dataset misses.

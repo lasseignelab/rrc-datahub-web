@@ -590,25 +590,45 @@ def _split_gene_list(text: str | None) -> list[str]:
     return list(seen.values())
 
 
-def _resolve_gene_names(candidates: list[str]) -> list[str]:
+def _resolve_gene_names(
+    candidates: list[str], bioproject: str | None = None
+) -> list[str]:
     """Return the candidates that match real genes in the database.
 
     Matching is case-insensitive and exact; results keep the candidate order
-    and the database spelling.
+    and the database spelling. With a bioproject, only genes with expression
+    data in that dataset match.
+
+    The gene table holds mouse and human genes, so one name can match
+    several spellings (mouse "Pkd1", human "PKD1"). A candidate spelled
+    exactly like a gene keeps that spelling; otherwise one of the matches is
+    used. Within one dataset (one species) a name has a single spelling.
     """
     if not candidates:
         return []
     session = SessionLocal()
     try:
-        rows = (
-            session.query(Gene.gene_name)
-            .filter(func.lower(Gene.gene_name).in_([c.lower() for c in candidates]))
-            .all()
+        query = session.query(Gene.gene_name).filter(
+            func.lower(Gene.gene_name).in_([c.lower() for c in candidates])
         )
+        if bioproject:
+            query = (
+                query.join(SampleGene, SampleGene.gene_id == Gene.id)
+                .join(Sample, Sample.id == SampleGene.sample_id)
+                .join(Dataset, Dataset.id == Sample.dataset_id)
+                .filter(Dataset.bioproject == bioproject)
+                .distinct()
+            )
+        rows = query.all()
     finally:
         session.close()
-    by_lower = {name.lower(): name for (name,) in rows if name}
-    return [by_lower[c.lower()] for c in candidates if c.lower() in by_lower]
+    names = {name for (name,) in rows if name}
+    by_lower = {name.lower(): name for name in sorted(names)}
+    return [
+        c if c in names else by_lower[c.lower()]
+        for c in candidates
+        if c.lower() in by_lower
+    ]
 
 
 def _resolve_url_gene(url_search: str | None) -> str | None:
@@ -2263,13 +2283,19 @@ def add_pasted_genes(search, bioproject, current_genes):
         return no_update, no_update, ""
 
     names = _split_gene_list(search)
-    genes = _resolve_gene_names(names)
-    found = _genes_in_dataset(genes, bioproject)
-    genes_lower = {g.lower() for g in genes}
-    not_in_dataset = [g for g in genes if g not in found]
-    unknown = [n for n in names if n.lower() not in genes_lower]
+    # Match within the dataset first: the gene table holds mouse and human
+    # genes, and only the dataset's own spelling ("PKD1" in a human dataset,
+    # "Pkd1" in a mouse one) survives as a dropdown option.
+    found = _resolve_gene_names(names, bioproject) if bioproject else []
+    found_lower = {g.lower() for g in found}
+    rest = [n for n in names if n.lower() not in found_lower]
+    # Names left over are real genes of another dataset, or no gene at all.
+    elsewhere = _resolve_gene_names(rest)
+    elsewhere_lower = {g.lower() for g in elsewhere}
+    not_in_dataset = elsewhere
+    unknown = [n for n in rest if n.lower() not in elsewhere_lower]
 
-    if not genes and len(names) <= 1:
+    if not found and not not_in_dataset and len(names) <= 1:
         return no_update, no_update, ""
 
     report = _pasted_genes_not_added_report(not_in_dataset, unknown)
