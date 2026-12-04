@@ -1653,7 +1653,7 @@ layout = html.Div(
                                                             "value": "yes",
                                                         },
                                                     ],
-                                                    value="no",
+                                                    value="yes",
                                                     clearable=False,
                                                 ),
                                                 html.Small(
