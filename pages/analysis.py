@@ -2272,21 +2272,18 @@ def add_pasted_genes(search, bioproject, current_genes):
     if not genes and len(names) <= 1:
         return no_update, no_update, ""
 
-    if found:
-        current = _as_gene_list(current_genes)
-        new_genes = [g for g in found if g not in current]
-        status = (
-            f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
-            if new_genes
-            else "All pasted genes were already selected."
-        )
-    else:
-        status = "No genes added."
-    status += _pasted_genes_not_added_report(not_in_dataset, unknown)
-
+    report = _pasted_genes_not_added_report(not_in_dataset, unknown)
     if not found:
-        return no_update, no_update, status
-    return current + new_genes, "", status
+        return no_update, no_update, "No genes added." + report
+
+    current = _as_gene_list(current_genes)
+    new_genes = [g for g in found if g not in current]
+    status = (
+        f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
+        if new_genes
+        else "All pasted genes were already selected."
+    )
+    return current + new_genes, "", status + report
 
 
 def _pasted_genes_not_added_report(not_in_dataset, unknown):
