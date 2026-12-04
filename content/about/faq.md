@@ -10,7 +10,7 @@ Try the official symbol (for example, *Pkd2* rather than *polycystin-2*).
 **Can I download the full processed datasets?**
 Yes. The processed data for each release are archived on Zenodo
 (v0.1.0: [doi:10.5281/zenodo.24325117](https://doi.org/10.5281/zenodo.24325117); see also Code and data availability).
-You can also download the data behind any plot as CSV from the Charts page.
+You can also download the data behind any plot as CSV from the Analysis page.
 
 #### Glossary
 
