@@ -790,7 +790,7 @@ def test_pasted_gene_list_reports_names_not_found(monkeypatch):
     assert value == ["Pkd1"]
     assert search == ""
     assert status == (
-        "Added 1 gene. Not found in this dataset: Fake1, Fake2. "
+        "Added 1 gene. Unknown gene names: Fake1, Fake2. "
         "Separate gene names with spaces, commas or line breaks."
     )
 
@@ -802,7 +802,7 @@ def test_pasted_gene_list_with_no_matches_keeps_text(monkeypatch):
     assert value is analysis.no_update
     assert search is analysis.no_update
     assert status == (
-        "No genes found in this dataset for: Fake1, Fake2. "
+        "No genes added. Unknown gene names: Fake1, Fake2. "
         "Separate gene names with spaces, commas or line breaks."
     )
 
@@ -863,6 +863,34 @@ def test_pasted_genes_outside_the_dataset_are_not_added(monkeypatch):
     assert value == ["Pkd1"]
     assert search == ""
     assert status == (
-        "Added 1 gene. Not found in this dataset: Umod. "
+        "Added 1 gene. Not in this dataset: Umod."
+    )
+
+
+def test_pasted_list_reports_dataset_misses_apart_from_unknown_names(monkeypatch):
+    """Real genes missing from the dataset are listed apart from non-genes."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Umod"])
+    monkeypatch.setattr(
+        analysis,
+        "_genes_in_dataset",
+        lambda genes, bp: [g for g in genes if g != "Umod"],
+    )
+    value, search, status = analysis.add_pasted_genes(
+        "Pkd1 umod AppApoe", "PRJNA1", []
+    )
+    assert value == ["Pkd1"]
+    assert search == ""
+    assert status == (
+        "Added 1 gene. Not in this dataset: Umod. Unknown gene names: AppApoe. "
         "Separate gene names with spaces, commas or line breaks."
     )
+
+
+def test_pasted_list_with_only_dataset_misses_keeps_text(monkeypatch):
+    """With no gene in the dataset the text stays and the misses are listed."""
+    _stub_gene_table(monkeypatch, ["Umod", "Lcn2"])
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: [])
+    value, search, status = analysis.add_pasted_genes("Umod Lcn2", "PRJNA1", [])
+    assert value is analysis.no_update
+    assert search is analysis.no_update
+    assert status == "No genes added. Not in this dataset: Umod, Lcn2."

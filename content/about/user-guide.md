@@ -28,9 +28,9 @@ Under **Edit Plot Parameters**, type a gene name under **Gene selection** and
 pick it from the matching genes (up to 50 are listed); repeat to add more
 genes. To add several genes at once, paste a list separated by spaces,
 commas or line breaks (e.g. Pkd1, Pkd2, Lcn2, or a column copied from a
-spreadsheet) into the gene search box; names that match no gene in the
-selected dataset are listed below the box. Genes you searched for on the home
-page are already selected. Then
+spreadsheet) into the gene search box. Below the box, genes that have no
+data in the selected dataset are listed separately from names that match no
+gene. Genes you searched for on the home page are already selected. Then
 choose the experimental groups to compare, and optionally restrict by
 sample type, sex, or age. One gene draws a violin plot; 2 to 50 genes draw a
 heatmap. Use the **×** in the gene box to clear all genes at once. For a

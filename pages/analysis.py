@@ -2247,12 +2247,13 @@ def add_pasted_genes(search, bioproject, current_genes):
     Text with no separator is an ordinary search and is left alone. A list
     adds every name that matches a gene (case-insensitive, exact) with
     expression data in the selected dataset, after the genes already
-    selected, and clears the search box; names that match no gene in the
-    dataset are reported in the status line below the help text. Genes
+    selected, and clears the search box. The status line below the help
+    text reports the other names in two groups: real genes with no data in
+    the selected dataset, and names that match no gene at all. Genes
     outside the dataset are not added: the dropdown only offers dataset
-    genes, so Dash 4 would drop them again. A single name
-    followed by a space or comma (e.g. typing "Pkd1 ") that matches no gene
-    is left in the box so the user can keep typing.
+    genes, so Dash 4 would drop them again. A single name followed by a
+    space or comma (e.g. typing "Pkd1 ") that matches no gene is left in the
+    box so the user can keep typing.
     """
     if not search:
         # Empty box (including the clear after a paste): keep the report.
@@ -2262,35 +2263,46 @@ def add_pasted_genes(search, bioproject, current_genes):
         return no_update, no_update, ""
 
     names = _split_gene_list(search)
-    found = _genes_in_dataset(_resolve_gene_names(names), bioproject)
-    found_lower = {g.lower() for g in found}
-    missing = [n for n in names if n.lower() not in found_lower]
+    genes = _resolve_gene_names(names)
+    found = _genes_in_dataset(genes, bioproject)
+    genes_lower = {g.lower() for g in genes}
+    not_in_dataset = [g for g in genes if g not in found]
+    unknown = [n for n in names if n.lower() not in genes_lower]
 
-    if not found:
-        if len(names) <= 1:
-            return no_update, no_update, ""
-        return (
-            no_update,
-            no_update,
-            f"No genes found in this dataset for: {', '.join(missing)}. "
-            f"{_SEPARATOR_HINT}",
-        )
+    if not genes and len(names) <= 1:
+        return no_update, no_update, ""
 
-    current = _as_gene_list(current_genes)
-    new_genes = [g for g in found if g not in current]
-    status = (
-        f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}"
-        if new_genes
-        else "All pasted genes were already selected"
-    )
-    if missing:
-        status += (
-            f". Not found in this dataset: {', '.join(missing)}. "
-            f"{_SEPARATOR_HINT}"
+    if found:
+        current = _as_gene_list(current_genes)
+        new_genes = [g for g in found if g not in current]
+        status = (
+            f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
+            if new_genes
+            else "All pasted genes were already selected."
         )
     else:
-        status += "."
+        status = "No genes added."
+    status += _pasted_genes_not_added_report(not_in_dataset, unknown)
+
+    if not found:
+        return no_update, no_update, status
     return current + new_genes, "", status
+
+
+def _pasted_genes_not_added_report(not_in_dataset, unknown):
+    """Describe pasted names that were not added, for the status line.
+
+    Genes that exist but have no data in the selected dataset are listed
+    apart from names that match no gene. The separator hint goes only with
+    the unknown names, since run-together names (e.g. "AppApoe") end up
+    there.
+    """
+    report = ""
+    if not_in_dataset:
+        report += f" Not in this dataset: {', '.join(not_in_dataset)}."
+    if unknown:
+        report += f" Unknown gene names: {', '.join(unknown)}. {_SEPARATOR_HINT}"
+    return report
 
 
 # ---------------------------------------------------------------------------

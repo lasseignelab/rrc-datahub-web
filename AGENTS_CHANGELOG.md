@@ -6,6 +6,12 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-04
 
+### Pasted gene lists separate dataset misses from unknown names (branch `feature/allow-pasting-multiple-genes`)
+- `pages/analysis.py`: `add_pasted_genes` now reports names that were not added in two groups: real genes with no data in the selected dataset ("Not in this dataset: ...") and names that match no gene ("Unknown gene names: ..."). The separator hint follows only the unknown names, since run-together names such as "AppApoe" land there. With nothing added the status starts "No genes added." and the text stays in the box. Report text built by the new helper `_pasted_genes_not_added_report`.
+- `tests/test_analysis.py`: expected messages updated; new tests for a mixed paste (added, not in dataset, unknown) and for a paste with only dataset misses.
+- `content/about/user-guide.md`: Step 3 says the two groups are listed separately.
+- (Agent: Claude Opus 5.5)
+
 ### Merge `develop` (Analysis/Downloads rename, dataset-based gene filtering) into the gene-list paste (branch `feature/allow-pasting-multiple-genes`)
 - Conflicts resolved in `pages/analysis.py`, `tests/test_analysis.py` and this changelog. Develop rebuilt the plot controls (`create_plot_selection_row`), so the paste help text and the `gene-paste-status` line were moved into the new layout.
 - Develop's gene search lists only genes with data in the selected dataset (`bioproject`). `update_gene_search`, `filter_gene_options` and `add_pasted_genes` now take `bioproject`; pasted genes are also passed through `_genes_in_dataset`, because a gene outside the dataset would not be among the dropdown options and Dash 4 would drop it. Such genes are reported as "Not found in this dataset". The callback also reruns when the dataset changes (develop's `dataset-selected` input).
