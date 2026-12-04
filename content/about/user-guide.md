@@ -34,8 +34,9 @@ heatmap, untick **Sex** or **Age** under **Heatmap tracks** to leave that
 colour track off the plot without changing which samples are included. A
 track is not offered when the selected samples have no sex or age recorded.
 
-Set **Add statistics** to **Yes** to test for differences between groups. The
-test is chosen from the number of groups plotted:
+**Statistical test** is set to **Yes** by default, so groups are tested for
+differences; set it to **No** to hide the results. The test is chosen from the
+number of groups plotted:
 
 - **Mann-Whitney U** for exactly 2 groups
 - **Kruskal-Wallis** for 3 or more groups

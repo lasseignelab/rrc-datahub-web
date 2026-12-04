@@ -1564,7 +1564,7 @@ def create_plot_options_row():
                                 {"label": "No", "value": "no"},
                                 {"label": "Yes", "value": "yes"},
                             ],
-                            value="no",
+                            value="yes",
                             clearable=False,
                         ),
                         html.Small(
