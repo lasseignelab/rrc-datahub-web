@@ -548,14 +548,18 @@ def _url_gene_candidates(url_search: str | None) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _resolve_url_genes(url_search: str | None) -> list[str]:
+def _resolve_url_genes(
+    url_search: str | None, bioproject: str | None = None
+) -> list[str]:
     """Return the '?gene=...' URL genes that match real genes in the database.
 
     Matching is case-insensitive and exact; results keep the URL order and
     the database spelling. Used to pre-select genes when the landing-page
-    search box or a shared link opens this page.
+    search box or a shared link opens this page. With a bioproject, only
+    genes in that dataset match, so "?gene=pkd1" gives "PKD1" in a human
+    dataset and "Pkd1" in a mouse one.
     """
-    return _resolve_gene_names(_url_gene_candidates(url_search))
+    return _resolve_gene_names(_url_gene_candidates(url_search), bioproject)
 
 
 # Separators in a pasted gene list: commas, semicolons and any whitespace
@@ -2251,7 +2255,10 @@ def filter_gene_options(search, bioproject, current_genes, url_search):
 
     genes_to_keep = _genes_in_dataset(
         list(
-            dict.fromkeys(_as_gene_list(current_genes) + _resolve_url_genes(url_search))
+            dict.fromkeys(
+                _as_gene_list(current_genes)
+                + _resolve_url_genes(url_search, bioproject)
+            )
         ),
         bioproject,
     )
@@ -2378,7 +2385,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     current = _as_gene_list(current_genes)
     if not url_gene_applied:
         default_genes = _genes_in_dataset(
-            _resolve_url_genes(url_search) or current, bioproject
+            _resolve_url_genes(url_search, bioproject) or current, bioproject
         )
         gene_applied = True
     else:

@@ -733,9 +733,31 @@ def test_no_default_gene_without_url(monkeypatch):
 def test_url_genes_still_preselected(monkeypatch):
     """Genes from the home page (URL) are still selected on first load."""
     _stub_selector_queries(monkeypatch)
-    monkeypatch.setattr(analysis, "_resolve_url_genes", lambda url: ["Pkd1", "Pkd2"])
+    monkeypatch.setattr(
+        analysis, "_resolve_url_genes", lambda url, bp=None: ["Pkd1", "Pkd2"]
+    )
     genes = analysis.update_selectors("PRJNA1", [], "?gene=Pkd1,Pkd2", False)[0]
     assert genes == ["Pkd1", "Pkd2"]
+
+
+def test_url_genes_use_the_spelling_of_the_selected_dataset(monkeypatch):
+    """A link with mouse casing ("pkd1", "Pkd2") opens a human dataset with
+    the human genes selected, instead of dropping them."""
+    _stub_selector_queries(monkeypatch)
+    _stub_gene_table(
+        monkeypatch, ["Pkd1", "Pkd2", "PKD1", "PKD2"], dataset_genes=["PKD1", "PKD2"]
+    )
+    genes = analysis.update_selectors("PRJNA1", [], "?gene=pkd1,Pkd2", False)[0]
+    assert genes == ["PKD1", "PKD2"]
+
+
+def test_url_genes_kept_as_options_in_dataset_spelling(monkeypatch):
+    """URL genes stay in the dropdown options in the dataset's spelling."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "PKD1"], dataset_genes=["PKD1"])
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
+    monkeypatch.setattr(analysis, "_search_genes", lambda term, bp: [])
+    options = analysis.filter_gene_options(None, "PRJNA1", [], "?gene=Pkd1")
+    assert [o["value"] for o in options] == ["PKD1"]
 
 
 def test_selected_genes_not_in_new_dataset_are_dropped(monkeypatch):
@@ -847,7 +869,7 @@ def test_gene_search_sends_pasted_genes_as_options(monkeypatch):
     """Pasted genes come back in the options too, or Dash 4 drops them."""
     _stub_gene_table(monkeypatch, ["Pkd1", "Pkd2", "Lcn2", "Umod"])
     monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
-    monkeypatch.setattr(analysis, "_resolve_url_genes", lambda url: [])
+    monkeypatch.setattr(analysis, "_resolve_url_genes", lambda url, bp=None: [])
     monkeypatch.setattr(analysis, "_search_genes", lambda t, bp: [])
     options, value, search, status = analysis.update_gene_search(
         "Pkd1 Pkd2 Lcn2 Umod", "PRJNA1", [], ""

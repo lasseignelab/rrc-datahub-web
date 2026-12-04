@@ -6,6 +6,12 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-04
 
+### `?gene=` links use the selected dataset's spelling (branch `feature/allow-pasting-multiple-genes`)
+- Bug: a link such as `/analysis?datasets=<human dataset>&gene=pkd1` (from the home-page data chat or typed by hand) could open with no gene selected. `_resolve_url_genes` matched the whole gene table, could return the mouse "Pkd1", and `update_selectors` then dropped it for the human dataset without a message.
+- `pages/analysis.py`: `_resolve_url_genes` takes an optional `bioproject` and passes it to `_resolve_gene_names`, so URL genes match only genes in the selected dataset ("pkd1" → "PKD1" in a human dataset). `update_selectors` (first-load pre-selection) and `filter_gene_options` (URL genes kept as options) pass the selected dataset.
+- `tests/test_analysis.py`: `_resolve_url_genes` stubs take the new argument; new tests for a mouse-cased link opening a human dataset, for pre-selection and for the dropdown options.
+- (Agent: Claude Opus 5.5)
+
 ### Pasted gene lists use the selected dataset's spelling (human datasets) (branch `feature/allow-pasting-multiple-genes`)
 - Bug: pasting into a human dataset often reported genes as "Not in this dataset". The `gene` table holds mouse and human genes, so "Pkd1" and "PKD1" are both rows; `_resolve_gene_names` matched case-insensitively across the whole table and kept whichever spelling the database returned last, and a mouse spelling was then dropped by the dataset filter.
 - `pages/analysis.py`: `_resolve_gene_names` takes an optional `bioproject` and then matches only genes with data in that dataset; a candidate spelled exactly like a gene keeps that spelling (also helps `?gene=` URLs). `add_pasted_genes` matches within the dataset first, then looks the leftover names up in the whole table to split "Not in this dataset" (shown in database spelling) from "Unknown gene names".
