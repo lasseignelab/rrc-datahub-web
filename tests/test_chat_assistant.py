@@ -109,7 +109,7 @@ def test_history_is_trimmed_and_starts_with_user(monkeypatch):
 
 def test_tool_calls_are_run_and_results_sent_back(monkeypatch):
     """A tool call is dispatched and its result returned to the model."""
-    call = _tool_call("call_1", "chart_link", {"datasets": ["prjna1"], "gene": None})
+    call = _tool_call("call_1", "analysis_link", {"datasets": ["prjna1"], "gene": None})
     requests = _install_fake_client(
         monkeypatch,
         [_choice(tool_calls=[call], finish_reason="tool_calls"), _choice("Done.")],
@@ -122,12 +122,12 @@ def test_tool_calls_are_run_and_results_sent_back(monkeypatch):
     assert follow_up[-2]["tool_calls"][0]["id"] == "call_1"
     assert follow_up[-1]["role"] == "tool"
     assert follow_up[-1]["tool_call_id"] == "call_1"
-    assert json.loads(follow_up[-1]["content"]) == {"url": "/charts?datasets=PRJNA1"}
+    assert json.loads(follow_up[-1]["content"]) == {"url": "/analysis?datasets=PRJNA1"}
 
 
 def test_tool_loop_ends_with_tools_switched_off(monkeypatch):
     """After the last allowed round the model must answer without tools."""
-    call = _tool_call("call_1", "chart_link", {"datasets": []})
+    call = _tool_call("call_1", "analysis_link", {"datasets": []})
     looping = [
         _choice(tool_calls=[call], finish_reason="tool_calls")
         for _ in range(chat_assistant.MAX_TOOL_ITERATIONS)
@@ -143,9 +143,9 @@ def test_tool_loop_ends_with_tools_switched_off(monkeypatch):
 
 def test_run_tool_reports_bad_arguments_to_the_model():
     """Bad JSON, unknown tools and unknown arguments become error results."""
-    assert "error" in json.loads(chat_assistant.run_tool("chart_link", "{not json"))
+    assert "error" in json.loads(chat_assistant.run_tool("analysis_link", "{not json"))
     assert "error" in json.loads(chat_assistant.run_tool("drop_tables", "{}"))
-    unexpected = chat_assistant.run_tool("chart_link", '{"datasets": [], "x": 1}')
+    unexpected = chat_assistant.run_tool("analysis_link", '{"datasets": [], "x": 1}')
     assert "error" in json.loads(unexpected)
 
 
@@ -220,20 +220,20 @@ def test_every_tool_has_a_function():
     """Each tool offered to the model can be dispatched."""
     names = {tool["function"]["name"] for tool in chat_assistant.TOOLS}
     assert names == set(chat_assistant.TOOL_FUNCTIONS)
-    assert "chart_link" in names
+    assert "analysis_link" in names
 
 
-def test_build_chart_link_encodes_filters():
-    """Chart links are URL-encoded so Markdown links cannot break."""
-    url = chat_assistant.build_chart_link(
+def test_build_analysis_link_encodes_filters():
+    """Analysis links are URL-encoded so Markdown links cannot break."""
+    url = chat_assistant.build_analysis_link(
         [" prjna1 ", "PRJNA2", "prjna1"],
         gene="Pkd1",
         sample_type=["kidney (whole)"],
         min_age_days=30,
     )
     assert url == (
-        "/charts?gene=Pkd1&datasets=PRJNA1%2CPRJNA2"
+        "/analysis?gene=Pkd1&datasets=PRJNA1%2CPRJNA2"
         "&sample_type=kidney+%28whole%29&min_age_days=30"
     )
     assert " " not in url and "(" not in url
-    assert chat_assistant.build_chart_link([]) == "/charts"
+    assert chat_assistant.build_analysis_link([]) == "/analysis"

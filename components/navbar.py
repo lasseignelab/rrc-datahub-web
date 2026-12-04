@@ -49,8 +49,8 @@ def about_dropdown():
 def navbar():
     links = [
         ("Home", "/"),
-        ("Library", "/library"),
-        ("Charts", "/charts"),
+        ("Analysis", "/analysis"),
+        ("Downloads", "/downloads"),
     ]
 
     def nav_link(label, href):

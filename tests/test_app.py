@@ -42,9 +42,9 @@ def test_heading_renders(dash_duo):
 
 
 def test_graph_renders(dash_duo):
-    """Plotly violin chart renders in the browser on the charts page."""
+    """Plotly violin chart renders in the browser on the Analysis page."""
     dash_duo.start_server(app)
-    dash_duo.driver.get(dash_duo.server_url + "/charts")
+    dash_duo.driver.get(dash_duo.server_url + "/analysis")
     dash_duo.wait_for_element(".js-plotly-plot")
 
 
