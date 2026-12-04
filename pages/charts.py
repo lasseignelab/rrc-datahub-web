@@ -605,7 +605,9 @@ _SEPARATOR_HINT = "Separate gene names with spaces, commas or line breaks."
 
 def _has_gene_separator(text: str | None) -> bool:
     """Return True if text looks like a list of genes rather than one name."""
-    return bool(text) and bool(_GENE_LIST_SEPARATORS.search(text))
+    if not text:
+        return False
+    return bool(_GENE_LIST_SEPARATORS.search(text))
 
 
 def _split_gene_list(text: str | None) -> list[str]:
@@ -614,7 +616,7 @@ def _split_gene_list(text: str | None) -> list[str]:
     Returns the names in order, deduplicated case-insensitively.
     """
     names = [n for n in _GENE_LIST_SEPARATORS.split(text or "") if n]
-    seen = {}
+    seen: dict[str, str] = {}
     for name in names:
         seen.setdefault(name.lower(), name)
     return list(seen.values())
