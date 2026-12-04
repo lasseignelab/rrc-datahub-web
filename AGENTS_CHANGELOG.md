@@ -6,6 +6,36 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-04
 
+### `?gene=` links use the selected dataset's spelling (branch `feature/allow-pasting-multiple-genes`)
+- Bug: a link such as `/analysis?datasets=<human dataset>&gene=pkd1` (from the home-page data chat or typed by hand) could open with no gene selected. `_resolve_url_genes` matched the whole gene table, could return the mouse "Pkd1", and `update_selectors` then dropped it for the human dataset without a message.
+- `pages/analysis.py`: `_resolve_url_genes` takes an optional `bioproject` and passes it to `_resolve_gene_names`, so URL genes match only genes in the selected dataset ("pkd1" → "PKD1" in a human dataset). `update_selectors` (first-load pre-selection) and `filter_gene_options` (URL genes kept as options) pass the selected dataset.
+- `tests/test_analysis.py`: `_resolve_url_genes` stubs take the new argument; new tests for a mouse-cased link opening a human dataset, for pre-selection and for the dropdown options.
+- (Agent: Claude Opus 5.5)
+
+### Pasted gene lists use the selected dataset's spelling (human datasets) (branch `feature/allow-pasting-multiple-genes`)
+- Bug: pasting into a human dataset often reported genes as "Not in this dataset". The `gene` table holds mouse and human genes, so "Pkd1" and "PKD1" are both rows; `_resolve_gene_names` matched case-insensitively across the whole table and kept whichever spelling the database returned last, and a mouse spelling was then dropped by the dataset filter.
+- `pages/analysis.py`: `_resolve_gene_names` takes an optional `bioproject` and then matches only genes with data in that dataset; a candidate spelled exactly like a gene keeps that spelling (also helps `?gene=` URLs). `add_pasted_genes` matches within the dataset first, then looks the leftover names up in the whole table to split "Not in this dataset" (shown in database spelling) from "Unknown gene names".
+- `tests/test_analysis.py`: `_stub_gene_table` models dataset genes and the bioproject argument; new tests for a human dataset ("pkd1" → "PKD1") and for the exact-spelling preference.
+- (Agent: Claude Opus 5.5)
+
+### Pasted gene lists separate dataset misses from unknown names (branch `feature/allow-pasting-multiple-genes`)
+- `pages/analysis.py`: `add_pasted_genes` now reports names that were not added in two groups: real genes with no data in the selected dataset ("Not in this dataset: ...") and names that match no gene ("Unknown gene names: ..."). The separator hint follows only the unknown names, since run-together names such as "AppApoe" land there. With nothing added the status starts "No genes added." and the text stays in the box. Report text built by the new helper `_pasted_genes_not_added_report`.
+- `tests/test_analysis.py`: expected messages updated; new tests for a mixed paste (added, not in dataset, unknown) and for a paste with only dataset misses.
+- `content/about/user-guide.md`: Step 3 says the two groups are listed separately.
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (Analysis/Downloads rename, dataset-based gene filtering) into the gene-list paste (branch `feature/allow-pasting-multiple-genes`)
+- Conflicts resolved in `pages/analysis.py`, `tests/test_analysis.py` and this changelog. Develop rebuilt the plot controls (`create_plot_selection_row`), so the paste help text and the `gene-paste-status` line were moved into the new layout.
+- Develop's gene search lists only genes with data in the selected dataset (`bioproject`). `update_gene_search`, `filter_gene_options` and `add_pasted_genes` now take `bioproject`; pasted genes are also passed through `_genes_in_dataset`, because a gene outside the dataset would not be among the dropdown options and Dash 4 would drop it. Such genes are reported as "Not found in this dataset". The callback also reruns when the dataset changes (develop's `dataset-selected` input).
+- Tests: the paste tests use the `analysis` module and the new signatures; new test that a pasted gene outside the dataset is reported and not added.
+- (Agent: Claude Opus 5.5)
+
+### Paste a gene list into Gene selection (Claude Opus 5.5)
+- `pages/analysis.py`: The gene search box now has one callback, `update_gene_search` (on `gene-select` `search_value`), which returns options, value, search text and paste status together, using the helpers `add_pasted_genes` and `filter_gene_options`. Value and options must arrive in the same response: Dash 4's dropdown drops selected values that are not among its options, so pasted genes sent by a separate callback were removed again (only genes already in the options survived). In `add_pasted_genes`, when the search text contains commas, semicolons or whitespace, it is split (`_split_gene_list`), matched case-insensitively and exactly against the gene table (`_resolve_gene_names`, factored out of `_resolve_url_genes`), and matching genes are appended to the selection in database spelling; the search box is cleared. Names with no match are reported, followed by "Separate gene names with spaces, commas or line breaks." (`_SEPARATOR_HINT`; run-together names such as "AppApoe" are deliberately not split, since all-capital human symbols give no boundary), in a new `role="status"` line (`gene-paste-status`) under the help text. A list with no match keeps its text; a single partial name followed by a space (ordinary typing) is left alone. `filter_gene_options` skips the prefix query for list text. Output `gene-select.value` uses `allow_duplicate=True` (also set by `update_selectors`) with `prevent_initial_call="initial_duplicate"`. Checked in the browser: pasting 6 genes plus one bad name selects all 6 and reports the bad name. Help text mentions pasting.
+- `assets/gene_paste.js` (new): the dropdown's search box is a one-line input, and browsers delete line breaks on paste, so a one-gene-per-line list (e.g. Apoe / App copied from a spreadsheet) arrived as "ApoeApp". A capturing `paste` listener on `.dash-dropdown-search`, active only while `#gene-select` is open (`aria-expanded`), replaces line breaks with spaces and inserts the text with `execCommand("insertText")` so React sees an input event. Checked in the browser: pasting five genes one per line selects all five. Help text and user guide now say line breaks work.
+- `tests/test_analysis.py`: tests for splitting, adding, not-found reporting, no-match, ordinary typing, and skipping the search query.
+- `content/about/user-guide.md`: Step 3 explains pasting a list.
+
 ### pa11y checks the Downloads page (branch `feature/move-dataset-table-to-library`)
 - `.pa11yci`: added `http://localhost:8050/downloads` (screenshot `pa11y-reports/downloads.png`), so CI checks all four navbar pages. It had been checked by hand only.
 - (Agent: Claude Opus 5.5)

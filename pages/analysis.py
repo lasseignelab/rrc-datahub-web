@@ -4,6 +4,7 @@
 
 import logging
 import math
+import re
 from collections import Counter
 from urllib.parse import parse_qs
 
@@ -547,27 +548,91 @@ def _url_gene_candidates(url_search: str | None) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _resolve_url_genes(url_search: str | None) -> list[str]:
+def _resolve_url_genes(
+    url_search: str | None, bioproject: str | None = None
+) -> list[str]:
     """Return the '?gene=...' URL genes that match real genes in the database.
 
     Matching is case-insensitive and exact; results keep the URL order and
     the database spelling. Used to pre-select genes when the landing-page
-    search box or a shared link opens this page.
+    search box or a shared link opens this page. With a bioproject, only
+    genes in that dataset match, so "?gene=pkd1" gives "PKD1" in a human
+    dataset and "Pkd1" in a mouse one.
     """
-    candidates = _url_gene_candidates(url_search)
+    return _resolve_gene_names(_url_gene_candidates(url_search), bioproject)
+
+
+# Separators in a pasted gene list: commas, semicolons and any whitespace
+# (spaces, tabs). The dropdown's search box is a one-line input, so the
+# browser would delete line breaks from pasted text; assets/gene_paste.js
+# turns them into spaces first.
+_GENE_LIST_SEPARATORS = re.compile(r"[,;\s]+")
+
+
+# Added to "not found" reports: names run together without a separator
+# (e.g. "AppApoe") are the likeliest cause, and are not split by guessing
+# because human symbols (all capitals) give no boundary to split on.
+_SEPARATOR_HINT = "Separate gene names with spaces, commas or line breaks."
+
+
+def _has_gene_separator(text: str | None) -> bool:
+    """Return True if text looks like a list of genes rather than one name."""
+    if not text:
+        return False
+    return bool(_GENE_LIST_SEPARATORS.search(text))
+
+
+def _split_gene_list(text: str | None) -> list[str]:
+    """Split a pasted gene list on commas, semicolons or whitespace.
+
+    Returns the names in order, deduplicated case-insensitively.
+    """
+    names = [n for n in _GENE_LIST_SEPARATORS.split(text or "") if n]
+    seen: dict[str, str] = {}
+    for name in names:
+        seen.setdefault(name.lower(), name)
+    return list(seen.values())
+
+
+def _resolve_gene_names(
+    candidates: list[str], bioproject: str | None = None
+) -> list[str]:
+    """Return the candidates that match real genes in the database.
+
+    Matching is case-insensitive and exact; results keep the candidate order
+    and the database spelling. With a bioproject, only genes with expression
+    data in that dataset match.
+
+    The gene table holds mouse and human genes, so one name can match
+    several spellings (mouse "Pkd1", human "PKD1"). A candidate spelled
+    exactly like a gene keeps that spelling; otherwise one of the matches is
+    used. Within one dataset (one species) a name has a single spelling.
+    """
     if not candidates:
         return []
     session = SessionLocal()
     try:
-        rows = (
-            session.query(Gene.gene_name)
-            .filter(func.lower(Gene.gene_name).in_([c.lower() for c in candidates]))
-            .all()
+        query = session.query(Gene.gene_name).filter(
+            func.lower(Gene.gene_name).in_([c.lower() for c in candidates])
         )
+        if bioproject:
+            query = (
+                query.join(SampleGene, SampleGene.gene_id == Gene.id)
+                .join(Sample, Sample.id == SampleGene.sample_id)
+                .join(Dataset, Dataset.id == Sample.dataset_id)
+                .filter(Dataset.bioproject == bioproject)
+                .distinct()
+            )
+        rows = query.all()
     finally:
         session.close()
-    by_lower = {name.lower(): name for (name,) in rows if name}
-    return [by_lower[c.lower()] for c in candidates if c.lower() in by_lower]
+    names = {name for (name,) in rows if name}
+    by_lower = {name.lower(): name for name in sorted(names)}
+    return [
+        c if c in names else by_lower[c.lower()]
+        for c in candidates
+        if c.lower() in by_lower
+    ]
 
 
 def _resolve_url_gene(url_search: str | None) -> str | None:
@@ -1457,10 +1522,18 @@ def create_plot_selection_row():
                             clearable=True,
                         ),
                         html.Small(
-                            "Type to search, then pick one or more genes. "
-                            "One gene shows a violin plot; 2 to "
+                            "Type to search, then pick one or more genes, or "
+                            "paste a list separated by spaces, commas or line "
+                            "breaks. One gene shows a violin plot; 2 to "
                             f"{_MAX_HEATMAP_GENES} genes show a heatmap.",
                             id="gene-select-help",
+                            className="form-text",
+                        ),
+                        # Result of a pasted gene list (genes added, names
+                        # not found); announced politely.
+                        html.Div(
+                            id="gene-paste-status",
+                            role="status",
                             className="form-text",
                         ),
                     ],
@@ -2140,11 +2213,29 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 
 @callback(
     Output("gene-select", "options"),
+    Output("gene-select", "value", allow_duplicate=True),
+    Output("gene-select", "search_value"),
+    Output("gene-paste-status", "children"),
     Input("gene-select", "search_value"),
     Input("dataset-selected", "data"),
     State("gene-select", "value"),
     State("url", "search"),
+    prevent_initial_call="initial_duplicate",
 )
+def update_gene_search(search, bioproject, current_genes, url_search):
+    """Handle the gene search box: list matches, or add a pasted gene list.
+
+    One callback sets the options and the value together: Dash 4's dropdown
+    drops any selected value that is not among its options, so pasted genes
+    sent without matching options were removed again on the client.
+    """
+    value, new_search, status = add_pasted_genes(search, bioproject, current_genes)
+    genes = current_genes if value is no_update else value
+    shown_search = search if new_search is no_update else new_search
+    options = filter_gene_options(shown_search, bioproject, genes, url_search)
+    return options, value, new_search, status
+
+
 def filter_gene_options(search, bioproject, current_genes, url_search):
     """Return matching genes in the selected dataset, keeping selected genes
     visible.
@@ -2157,11 +2248,17 @@ def filter_gene_options(search, bioproject, current_genes, url_search):
     from the landing-page search or a shared link remain visible in the
     dropdown when the Analysis page loads.
     """
-    genes = _search_genes(search, bioproject) if search else []
+    # A pasted list ("Pkd1, Pkd2") is handled by add_pasted_genes; it is not
+    # a prefix of any gene name, so skip the search query.
+    is_query = bool(search) and not _has_gene_separator(search)
+    genes = _search_genes(search, bioproject) if is_query else []
 
     genes_to_keep = _genes_in_dataset(
         list(
-            dict.fromkeys(_as_gene_list(current_genes) + _resolve_url_genes(url_search))
+            dict.fromkeys(
+                _as_gene_list(current_genes)
+                + _resolve_url_genes(url_search, bioproject)
+            )
         ),
         bioproject,
     )
@@ -2169,6 +2266,73 @@ def filter_gene_options(search, bioproject, current_genes, url_search):
     genes = genes_to_keep + [gene for gene in genes if gene not in genes_to_keep]
 
     return [{"label": gene, "value": gene} for gene in genes]
+
+
+def add_pasted_genes(search, bioproject, current_genes):
+    """Add the genes in a pasted space- or comma-separated list.
+
+    Text with no separator is an ordinary search and is left alone. A list
+    adds every name that matches a gene (case-insensitive, exact) with
+    expression data in the selected dataset, after the genes already
+    selected, and clears the search box. The status line below the help
+    text reports the other names in two groups: real genes with no data in
+    the selected dataset, and names that match no gene at all. Genes
+    outside the dataset are not added: the dropdown only offers dataset
+    genes, so Dash 4 would drop them again. A single name followed by a
+    space or comma (e.g. typing "Pkd1 ") that matches no gene is left in the
+    box so the user can keep typing.
+    """
+    if not search:
+        # Empty box (including the clear after a paste): keep the report.
+        return no_update, no_update, no_update
+    if not _has_gene_separator(search):
+        # Ordinary typing: clear any earlier paste report.
+        return no_update, no_update, ""
+
+    names = _split_gene_list(search)
+    # Match within the dataset first: the gene table holds mouse and human
+    # genes, and only the dataset's own spelling ("PKD1" in a human dataset,
+    # "Pkd1" in a mouse one) survives as a dropdown option.
+    found = _resolve_gene_names(names, bioproject) if bioproject else []
+    found_lower = {g.lower() for g in found}
+    rest = [n for n in names if n.lower() not in found_lower]
+    # Names left over are real genes of another dataset, or no gene at all.
+    elsewhere = _resolve_gene_names(rest)
+    elsewhere_lower = {g.lower() for g in elsewhere}
+    not_in_dataset = elsewhere
+    unknown = [n for n in rest if n.lower() not in elsewhere_lower]
+
+    if not found and not not_in_dataset and len(names) <= 1:
+        return no_update, no_update, ""
+
+    report = _pasted_genes_not_added_report(not_in_dataset, unknown)
+    if not found:
+        return no_update, no_update, "No genes added." + report
+
+    current = _as_gene_list(current_genes)
+    new_genes = [g for g in found if g not in current]
+    status = (
+        f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
+        if new_genes
+        else "All pasted genes were already selected."
+    )
+    return current + new_genes, "", status + report
+
+
+def _pasted_genes_not_added_report(not_in_dataset, unknown):
+    """Describe pasted names that were not added, for the status line.
+
+    Genes that exist but have no data in the selected dataset are listed
+    apart from names that match no gene. The separator hint goes only with
+    the unknown names, since run-together names (e.g. "AppApoe") end up
+    there.
+    """
+    report = ""
+    if not_in_dataset:
+        report += f" Not in this dataset: {', '.join(not_in_dataset)}."
+    if unknown:
+        report += f" Unknown gene names: {', '.join(unknown)}. {_SEPARATOR_HINT}"
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -2221,7 +2385,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     current = _as_gene_list(current_genes)
     if not url_gene_applied:
         default_genes = _genes_in_dataset(
-            _resolve_url_genes(url_search) or current, bioproject
+            _resolve_url_genes(url_search, bioproject) or current, bioproject
         )
         gene_applied = True
     else:
