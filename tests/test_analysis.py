@@ -1,15 +1,15 @@
-"""Tests for the charts page's chat-link handling (pages/charts.py)."""
+"""Tests for the Analysis page's chat-link handling (pages/analysis.py)."""
 
 from dash import no_update
 
-from app import app  # noqa: F401  # registers pages before pages.charts is imported
-from components.chat_assistant import build_chart_link
-from pages import charts
+from app import app  # noqa: F401  # registers pages before pages.analysis is imported
+from components.chat_assistant import build_analysis_link
+from pages import analysis
 
 
 def test_parse_url_filters_round_trips_chat_links():
     """A link built by the chat assistant parses back to the same settings."""
-    url = build_chart_link(
+    url = build_analysis_link(
         ["prjna2", "PRJNA1", "PRJNA2"],
         gene="Pkd1",
         scientific_name=["Mus musculus"],
@@ -18,7 +18,7 @@ def test_parse_url_filters_round_trips_chat_links():
         min_age_days=30,
         max_age_days=182.5,
     )
-    parsed = charts._parse_url_filters(url.split("?", 1)[1])
+    parsed = analysis._parse_url_filters(url.split("?", 1)[1])
     assert parsed["datasets"] == ["PRJNA2", "PRJNA1"]
     assert parsed["scientific_name"] == ["Mus musculus"]
     assert parsed["sex"] == ["female"]
@@ -30,45 +30,45 @@ def test_parse_url_filters_round_trips_chat_links():
 
 def test_parse_url_filters_ignores_missing_and_malformed_values():
     """Absent or non-numeric parameters come back empty, never raise."""
-    parsed = charts._parse_url_filters("?gene=Pkd1&min_age_days=abc&max_age_days=inf")
+    parsed = analysis._parse_url_filters("?gene=Pkd1&min_age_days=abc&max_age_days=inf")
     assert parsed["datasets"] == []
     assert parsed["sex"] == []
     assert parsed["min_age_days"] is None
     assert parsed["max_age_days"] is None
-    assert charts._parse_url_filters(None)["datasets"] == []
+    assert analysis._parse_url_filters(None)["datasets"] == []
 
 
 def test_match_options_is_case_insensitive_and_keeps_db_spelling():
     """Requested values match dropdown options ignoring case."""
-    matched = charts._match_options(["FEMALE", "other"], ["female", "male"])
+    matched = analysis._match_options(["FEMALE", "other"], ["female", "male"])
     assert matched == ["female"]
 
 
 def test_limit_rows_keeps_only_answer_datasets():
     """With a limit, only the answer's datasets stay in the table."""
     rows = [{"bioproject": "PRJNA1"}, {"bioproject": "PRJNA2"}]
-    assert charts._limit_rows(rows, ["PRJNA2"]) == [{"bioproject": "PRJNA2"}]
-    assert charts._limit_rows(rows, None) == rows
+    assert analysis._limit_rows(rows, ["PRJNA2"]) == [{"bioproject": "PRJNA2"}]
+    assert analysis._limit_rows(rows, None) == rows
 
 
 def test_choose_selected_prefers_first_answer_dataset_when_limit_set():
     """A new chat link selects the answer's first dataset that is listed."""
     listed = ["PRJNA1", "PRJNA2", "PRJNA3"]
     limit = ["PRJNA9", "PRJNA3", "PRJNA1"]
-    assert charts._choose_selected(listed, "PRJNA1", limit, True) == "PRJNA3"
+    assert analysis._choose_selected(listed, "PRJNA1", limit, True) == "PRJNA3"
     # Later filter changes keep the user's choice while it is still listed.
-    assert charts._choose_selected(listed, "PRJNA1", limit, False) == "PRJNA1"
-    assert charts._choose_selected(listed, "PRJNA2", None, False) == "PRJNA2"
-    assert charts._choose_selected(listed, "PRJNA7", None, False) == "PRJNA1"
-    assert charts._choose_selected([], "PRJNA1", limit, True) is None
+    assert analysis._choose_selected(listed, "PRJNA1", limit, False) == "PRJNA1"
+    assert analysis._choose_selected(listed, "PRJNA2", None, False) == "PRJNA2"
+    assert analysis._choose_selected(listed, "PRJNA7", None, False) == "PRJNA1"
+    assert analysis._choose_selected([], "PRJNA1", limit, True) is None
 
 
 def test_apply_url_filters_sets_only_named_filters(monkeypatch):
     """Named filters are set (and their 'not provided' box unticked);
     unnamed or unmatched ones are left alone."""
-    monkeypatch.setattr(charts, "_all_sexes", ["female", "male"])
-    monkeypatch.setattr(charts, "_all_scientific_names", ["Mus musculus"])
-    result = charts.apply_url_filters(
+    monkeypatch.setattr(analysis, "_all_sexes", ["female", "male"])
+    monkeypatch.setattr(analysis, "_all_scientific_names", ["Mus musculus"])
+    result = analysis.apply_url_filters(
         "?datasets=PRJNA1&sex=Female&scientific_name=Danio+rerio&max_age_days=60"
     )
     (
@@ -96,8 +96,8 @@ def test_apply_url_filters_sets_only_named_filters(monkeypatch):
 
 
 def test_apply_url_filters_without_params_changes_nothing():
-    """A plain /charts visit leaves every filter at its default."""
-    result = charts.apply_url_filters("")
+    """A plain /analysis visit leaves every filter at its default."""
+    result = analysis.apply_url_filters("")
     assert all(value is no_update for value in result[:-1])
     assert result[-1] is None
 
@@ -116,7 +116,7 @@ def _caption_data():
 
 def test_plot_caption_describes_plot_without_stats():
     """Caption names the gene, group count and groups."""
-    caption = charts._plot_caption("Pkd2", ["KO", "WT"], _caption_data(), False)
+    caption = analysis._plot_caption("Pkd2", ["KO", "WT"], _caption_data(), False)
     assert caption == (
         'Violin plot of log₁₀(TPM + 1) for Pkd2 across 2 groups: "KO", "WT".'
     )
@@ -124,14 +124,14 @@ def test_plot_caption_describes_plot_without_stats():
 
 def test_plot_caption_includes_stats_result():
     """With stats on, the caption carries the same test and p-value as the title."""
-    caption = charts._plot_caption("Pkd2", ["KO", "WT"], _caption_data(), True)
+    caption = analysis._plot_caption("Pkd2", ["KO", "WT"], _caption_data(), True)
     assert caption.endswith('"KO", "WT". Mann-Whitney U, p=0.00794.')
 
 
 def test_plot_caption_single_group_wording():
     """One group uses the singular and explains why no test ran."""
     data = _caption_data().query("genotype == 'WT'")
-    caption = charts._plot_caption("Pkd2", ["WT"], data, True)
+    caption = analysis._plot_caption("Pkd2", ["WT"], data, True)
     assert 'across 1 group: "WT".' in caption
     assert caption.endswith('"WT". Statistics need 2 or more groups.')
 
@@ -144,13 +144,15 @@ def _heading_text(heading):
 
 def test_csv_header_without_stats_has_title_only():
     """Stats off: the CSV header is the title line only."""
-    header = charts._csv_header("Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), False)
+    header = analysis._csv_header(
+        "Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), False
+    )
     assert header == "# Expression of Pkd2 in dataset PRJNA1 as log10(TPM+1) per group"
 
 
 def test_csv_header_with_stats_adds_result_line():
     """Stats on: a second "#" line gives the test and p-value, comma-free."""
-    header = charts._csv_header("Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), True)
+    header = analysis._csv_header("Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), True)
     lines = header.split("\n")
     assert lines[1] == "# Mann-Whitney U test across 2 groups: p = 0.00794"
     assert all(line.startswith("# ") and "," not in line for line in lines)
@@ -159,7 +161,7 @@ def test_csv_header_with_stats_adds_result_line():
 def test_csv_header_single_group_not_applicable():
     """One group: the stats line explains that no test was run."""
     data = _caption_data().query("genotype == 'WT'")
-    header = charts._csv_header("Pkd2", "PRJNA1", ["WT"], data, True)
+    header = analysis._csv_header("Pkd2", "PRJNA1", ["WT"], data, True)
     assert header.endswith(
         "# Statistical test not applicable because 2 or more groups are needed"
     )
@@ -167,7 +169,7 @@ def test_csv_header_single_group_not_applicable():
 
 def test_table_heading_without_stats():
     """Stats off: title line plus dataset and counts in the subtitle."""
-    caption = charts._table_heading(
+    caption = analysis._table_heading(
         "Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), False
     )
     assert _heading_text(caption) == (
@@ -178,7 +180,7 @@ def test_table_heading_without_stats():
 
 def test_table_heading_with_stats_matches_plot_subtitle():
     """Stats on: the subtitle ends with the same summary as the plot title."""
-    caption = charts._table_heading(
+    caption = analysis._table_heading(
         "Pkd2", "PRJNA1", ["KO", "WT"], _caption_data(), True
     )
     _, subtitle = _heading_text(caption)
@@ -188,7 +190,7 @@ def test_table_heading_with_stats_matches_plot_subtitle():
 def test_table_heading_single_group_wording():
     """One group: singular wording and a note that no test ran."""
     data = _caption_data().query("genotype == 'WT'")
-    caption = charts._table_heading("Pkd2", "PRJNA1", ["WT"], data, True)
+    caption = analysis._table_heading("Pkd2", "PRJNA1", ["WT"], data, True)
     _, subtitle = _heading_text(caption)
     assert subtitle == (
         "Dataset PRJNA1 \u00b7 5 samples \u00b7 1 group \u00b7 "
@@ -229,51 +231,54 @@ def _heatmap_rows(n_per_group=6, genes=("Pkd1", "Lcn2", "Kap")):
 
 def test_url_gene_candidates_accepts_lists_and_repeats():
     """?gene= takes one gene, a comma list, or repeats; order kept, no dupes."""
-    assert charts._url_gene_candidates("?gene=Pkd1") == ["Pkd1"]
-    assert charts._url_gene_candidates("?gene=Pkd1,%20Pkd2&gene=Lcn2&gene=Pkd1") == [
+    assert analysis._url_gene_candidates("?gene=Pkd1") == ["Pkd1"]
+    assert analysis._url_gene_candidates("?gene=Pkd1,%20Pkd2&gene=Lcn2&gene=Pkd1") == [
         "Pkd1",
         "Pkd2",
         "Lcn2",
     ]
-    assert charts._url_gene_candidates("") == []
-    assert charts._url_gene_candidates("?datasets=PRJNA1") == []
+    assert analysis._url_gene_candidates("") == []
+    assert analysis._url_gene_candidates("?datasets=PRJNA1") == []
 
 
 def test_as_gene_list_handles_string_list_and_empty():
     """The dropdown value may be a string, a list or empty."""
-    assert charts._as_gene_list("Pkd1") == ["Pkd1"]
-    assert charts._as_gene_list(["Pkd1", "Pkd2", "Pkd1", None]) == ["Pkd1", "Pkd2"]
-    assert charts._as_gene_list(None) == []
-    assert charts._as_gene_list([]) == []
+    assert analysis._as_gene_list("Pkd1") == ["Pkd1"]
+    assert analysis._as_gene_list(["Pkd1", "Pkd2", "Pkd1", None]) == ["Pkd1", "Pkd2"]
+    assert analysis._as_gene_list(None) == []
+    assert analysis._as_gene_list([]) == []
 
 
 def test_download_name_counts_heatmap_genes():
     """Up to three genes are named in the file name; more are counted."""
-    assert charts._download_name("PRJNA1", ["Pkd1"]) == "PRJNA1_Pkd1"
-    assert charts._download_name("PRJNA1", ["A", "B"]) == "PRJNA1_heatmap_2_genes"
+    assert analysis._download_name("PRJNA1", ["Pkd1"]) == "PRJNA1_Pkd1"
+    assert analysis._download_name("PRJNA1", ["A", "B"]) == "PRJNA1_heatmap_2_genes"
     many = [f"G{i}" for i in range(50)]
-    assert charts._download_name("PRJNA1", many) == "PRJNA1_heatmap_50_genes"
-    assert charts._download_name(None, ["Pkd1"]) == ""
+    assert analysis._download_name("PRJNA1", many) == "PRJNA1_heatmap_50_genes"
+    assert analysis._download_name(None, ["Pkd1"]) == ""
 
 
 def test_age_label_matches_age_filter_labels():
     """Sample age labels use the same wording as the age filter options."""
-    assert charts._age_label(30, 30, None) == charts._fmt(30, 30)
-    assert charts._age_label(None, None, "Not applicable") == "Not applicable"
-    assert charts._age_label(None, None, "") == "Not provided"
-    assert charts._age_label(None, None, None) == "Not provided"
+    assert analysis._age_label(30, 30, None) == analysis._fmt(30, 30)
+    assert analysis._age_label(None, None, "Not applicable") == "Not applicable"
+    assert analysis._age_label(None, None, "") == "Not provided"
+    assert analysis._age_label(None, None, None) == "Not provided"
 
 
 def test_stable_palette_follows_all_options():
     """Colours come from the full options list, matching the violin plot."""
     options = [{"label": g, "value": g} for g in ["KO", "WT"]]
-    palette = charts._stable_palette(options)
-    assert palette == {"KO": charts.DEFAULT_COLORS[0], "WT": charts.DEFAULT_COLORS[1]}
+    palette = analysis._stable_palette(options)
+    assert palette == {
+        "KO": analysis.DEFAULT_COLORS[0],
+        "WT": analysis.DEFAULT_COLORS[1],
+    }
 
 
 def test_heatmap_caption_names_genes_blank_and_missing():
     """The caption lists plotted, blank (no variation) and missing genes."""
-    caption = charts._heatmap_caption(
+    caption = analysis._heatmap_caption(
         ["Pkd1", "Lcn2", "Kap", "Nope"], _heatmap_rows(), ["KO", "WT"], False
     )
     assert "for 3 genes (Pkd1, Lcn2, Kap) in 12 samples from 2 groups" in caption
@@ -284,7 +289,7 @@ def test_heatmap_caption_names_genes_blank_and_missing():
 
 def test_heatmap_caption_stats_say_what_and_how():
     """With stats on, the caption names hits and that BH is not genome-wide."""
-    caption = charts._heatmap_caption(
+    caption = analysis._heatmap_caption(
         ["Pkd1", "Lcn2", "Kap"], _heatmap_rows(), ["KO", "WT"], True
     )
     assert "Stars mark genes that differ between groups" in caption
@@ -298,7 +303,7 @@ def test_heatmap_caption_stats_say_what_and_how():
 def test_heatmap_stats_sentence_without_hits():
     """No significant gene gives an explicit 'no gene differs' sentence."""
     rows = _heatmap_rows(n_per_group=3)
-    sentence = charts._heatmap_stats_sentence(rows, ["KO", "WT"])
+    sentence = analysis._heatmap_stats_sentence(rows, ["KO", "WT"])
     assert sentence.startswith("No gene differs between groups at adjusted p < 0.05")
     assert sentence.endswith("Only groups were tested; sex and age were not.")
 
@@ -321,27 +326,27 @@ def test_update_plot_one_gene_keeps_violin(monkeypatch):
     """A single gene still renders the violin plot in its 16:9 box."""
     rows = _heatmap_rows()
     monkeypatch.setattr(
-        charts,
+        analysis,
         "_get_tpm_data",
         lambda *a: rows[rows.gene == "Lcn2"][["genotype", "TPM"]],
     )
-    monkeypatch.setattr(charts, "_get_tpm_range", lambda *a: (0.0, 2.0))
-    fig, meta, caption, style, container_class = charts.update_plot(
+    monkeypatch.setattr(analysis, "_get_tpm_range", lambda *a: (0.0, 2.0))
+    fig, meta, caption, style, container_class = analysis.update_plot(
         "PRJNA1", ["Lcn2"], *_plot_args()
     )
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert {t.type for t in fig.data} >= {"violin"}
     assert meta == "PRJNA1_Lcn2"
     assert caption.startswith("Violin plot")
-    assert style == charts._VIOLIN_GRAPH_STYLE
+    assert style == analysis._VIOLIN_GRAPH_STYLE
     assert container_class == ""
 
 
 def test_update_plot_several_genes_draws_heatmap(monkeypatch):
     """Two or more genes render the heatmap at its own height."""
     rows = _heatmap_rows()
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
-    fig, meta, caption, style, container_class = charts.update_plot(
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: rows)
+    fig, meta, caption, style, container_class = analysis.update_plot(
         "PRJNA1", ["Pkd1", "Lcn2", "Kap"], *_plot_args()
     )
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
@@ -356,19 +361,22 @@ def test_update_plot_several_genes_draws_heatmap(monkeypatch):
 def test_update_plot_heatmap_uses_violin_group_colours(monkeypatch):
     """The group track uses the same colours as the violin plot."""
     rows = _heatmap_rows()
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
-    fig = charts.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_plot_args())[0]
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: rows)
+    fig = analysis.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_plot_args())[0]
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     legend = {t.name: t.marker.color for t in fig.data if t.legendgroup == "genotype"}
-    assert legend == {"KO": charts.DEFAULT_COLORS[0], "WT": charts.DEFAULT_COLORS[1]}
+    assert legend == {
+        "KO": analysis.DEFAULT_COLORS[0],
+        "WT": analysis.DEFAULT_COLORS[1],
+    }
 
 
 def test_update_plot_heatmap_stats_follow_toggle(monkeypatch):
     """The 'Add statistics' toggle turns the heatmap stars on."""
     rows = _heatmap_rows()
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: rows)
     groups, types, sexes, ages, _, tracks, group_opts, age_opts = _plot_args()
-    fig, _, caption, _, _ = charts.update_plot(
+    fig, _, caption, _, _ = analysis.update_plot(
         "PRJNA1",
         ["Pkd1", "Lcn2"],
         groups,
@@ -399,7 +407,7 @@ def _message_text(fig):
 def test_update_plot_empty_filter_shows_message_in_plot():
     """A plot filter with nothing selected explains itself in the plot area."""
     groups, types, sexes, ages, stats, tracks, group_opts, age_opts = _plot_args()
-    fig, _, caption, _, _ = charts.update_plot(
+    fig, _, caption, _, _ = analysis.update_plot(
         "PRJNA1",
         ["Pkd1"],
         [],
@@ -412,16 +420,16 @@ def test_update_plot_empty_filter_shows_message_in_plot():
         age_opts,
     )
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
-    assert caption == charts._NO_FILTER_VALUES_MESSAGE
+    assert caption == analysis._NO_FILTER_VALUES_MESSAGE
     assert _message_text(fig) == caption
 
 
 def test_update_plot_no_matching_samples_shows_message_in_plot(monkeypatch):
     """No matching samples is said in the plot area, not only the caption."""
     monkeypatch.setattr(
-        charts, "_get_heatmap_data", lambda *a: _heatmap_rows().iloc[0:0]
+        analysis, "_get_heatmap_data", lambda *a: _heatmap_rows().iloc[0:0]
     )
-    fig, _, caption, _, _ = charts.update_plot(
+    fig, _, caption, _, _ = analysis.update_plot(
         "PRJNA1", ["Pkd1", "Lcn2"], *_plot_args()
     )
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
@@ -432,9 +440,9 @@ def test_update_plot_no_matching_samples_shows_message_in_plot(monkeypatch):
 def test_update_plot_over_gene_limit_explains_instead_of_trimming(monkeypatch):
     """Over the limit, nothing is plotted or queried; the caption says why."""
     called = []
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: called.append(a))
-    many = [f"G{i}" for i in range(charts._MAX_HEATMAP_GENES + 5)]
-    fig, _, caption, _, container_class = charts.update_plot(
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: called.append(a))
+    many = [f"G{i}" for i in range(analysis._MAX_HEATMAP_GENES + 5)]
+    fig, _, caption, _, container_class = analysis.update_plot(
         "PRJNA1", many, *_plot_args()
     )
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
@@ -442,17 +450,17 @@ def test_update_plot_over_gene_limit_explains_instead_of_trimming(monkeypatch):
     assert not called and container_class == ""
     assert caption == (
         f"{len(many)} genes are selected, which is more than the"
-        f" {charts._MAX_HEATMAP_GENES} the heatmap can show."
+        f" {analysis._MAX_HEATMAP_GENES} the heatmap can show."
         " Remove some genes to plot."
     )
 
 
 def test_update_plot_at_gene_limit_still_plots(monkeypatch):
     """Exactly the limit is allowed."""
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: _heatmap_rows())
-    genes = [f"G{i}" for i in range(charts._MAX_HEATMAP_GENES - 3)]
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: _heatmap_rows())
+    genes = [f"G{i}" for i in range(analysis._MAX_HEATMAP_GENES - 3)]
     genes += ["Pkd1", "Lcn2", "Kap"]
-    fig = charts.update_plot("PRJNA1", genes, *_plot_args())[0]
+    fig = analysis.update_plot("PRJNA1", genes, *_plot_args())[0]
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert any(t.type == "heatmap" for t in fig.data)
 
@@ -460,9 +468,9 @@ def test_update_plot_at_gene_limit_still_plots(monkeypatch):
 def test_update_table_over_gene_limit_explains(monkeypatch):
     """The table gives the same message instead of a trimmed table."""
     called = []
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: called.append(a))
-    many = [f"G{i}" for i in range(charts._MAX_HEATMAP_GENES + 1)]
-    status, heading, table, csv_header = charts.update_table(
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: called.append(a))
+    many = [f"G{i}" for i in range(analysis._MAX_HEATMAP_GENES + 1)]
+    status, heading, table, csv_header = analysis.update_table(
         "PRJNA1", many, *_table_args(), "no"
     )
     assert status.startswith(f"{len(many)} genes are selected")
@@ -471,17 +479,17 @@ def test_update_table_over_gene_limit_explains(monkeypatch):
 
 def test_update_plot_without_genes_prompts_for_genes():
     """Clearing every gene gives an empty plot and a prompt, not an error."""
-    fig, meta, caption, style, _ = charts.update_plot("PRJNA1", [], *_plot_args())
+    fig, meta, caption, style, _ = analysis.update_plot("PRJNA1", [], *_plot_args())
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     assert meta == ""
-    assert caption == charts._NO_GENES_MESSAGE
+    assert caption == analysis._NO_GENES_MESSAGE
     assert _message_text(fig) == caption
-    assert style == charts._VIOLIN_GRAPH_STYLE
+    assert style == analysis._VIOLIN_GRAPH_STYLE
 
 
 def test_update_plot_without_dataset_stays_silent():
     """With no dataset selected yet, nothing is shown or announced."""
-    fig, _, caption, _, _ = charts.update_plot(None, ["Pkd1"], *_plot_args())
+    fig, _, caption, _, _ = analysis.update_plot(None, ["Pkd1"], *_plot_args())
     assert fig == {} and caption == ""
 
 
@@ -498,8 +506,8 @@ def _table_args():
 def test_update_table_several_genes_is_wide_per_sample(monkeypatch):
     """Several genes give one row per sample and one TPM column per gene."""
     rows = _heatmap_rows()
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
-    status, heading, table, csv_header = charts.update_table(
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: rows)
+    status, heading, table, csv_header = analysis.update_table(
         "PRJNA1", ["Pkd1", "Lcn2"], *_table_args(), "no"
     )
     assert status == ""
@@ -521,8 +529,8 @@ def test_update_table_several_genes_is_wide_per_sample(monkeypatch):
 def test_update_table_several_genes_stats_in_heading_and_csv(monkeypatch):
     """With stats on, the heading counts hits and the CSV lists every gene."""
     rows = _heatmap_rows()
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
-    _, heading, _, csv_header = charts.update_table(
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: rows)
+    _, heading, _, csv_header = analysis.update_table(
         "PRJNA1", ["Pkd1", "Lcn2", "Kap"], *_table_args(), "yes"
     )
     _, subtitle = _heading_text(heading)
@@ -545,7 +553,7 @@ def test_heatmap_table_missing_value_is_empty_cell():
     """A gene with no value for a sample leaves that cell empty."""
     rows = _heatmap_rows()
     rows = rows[~((rows.run == "SRR00") & (rows.gene == "Lcn2"))]
-    table = charts._heatmap_table_rows(rows, ["Pkd1", "Lcn2"], ["KO", "WT"])
+    table = analysis._heatmap_table_rows(rows, ["Pkd1", "Lcn2"], ["KO", "WT"])
     first = [_cell_text(td) for td in table[1].children[0].children]
     assert first[-1] == ""
 
@@ -554,11 +562,13 @@ def test_update_table_one_gene_keeps_group_summary(monkeypatch):
     """A single gene still gives the per-group summary table."""
     rows = _heatmap_rows()
     monkeypatch.setattr(
-        charts,
+        analysis,
         "_get_tpm_data",
         lambda *a: rows[rows.gene == "Lcn2"][["genotype", "TPM"]].copy(),
     )
-    _, heading, table, _ = charts.update_table("PRJNA1", ["Lcn2"], *_table_args(), "no")
+    _, heading, table, _ = analysis.update_table(
+        "PRJNA1", ["Lcn2"], *_table_args(), "no"
+    )
     header = [th.children for th in table[0].children.children]
     assert header[0] == "Group (n)"
     assert _heading_text(heading)[0] == "Lcn2 expression by group"
@@ -568,7 +578,7 @@ def test_heatmap_caption_explains_hidden_track():
     """A track missing for every sample is named as not shown."""
     rows = _heatmap_rows()
     rows["sex"] = "Not provided"
-    caption = charts._heatmap_caption(["Pkd1", "Lcn2"], rows, ["KO", "WT"], True)
+    caption = analysis._heatmap_caption(["Pkd1", "Lcn2"], rows, ["KO", "WT"], True)
     assert "show each sample's group and age." in caption
     assert "Sex is not shown because it is not provided for any" in caption
     assert caption.endswith("Only groups were tested; age was not.")
@@ -579,7 +589,7 @@ def test_heatmap_caption_two_hidden_tracks():
     rows = _heatmap_rows()
     rows["sex"] = "Not provided"
     rows["age"] = "Not applicable"
-    caption = charts._heatmap_caption(["Pkd1", "Lcn2"], rows, ["KO", "WT"], True)
+    caption = analysis._heatmap_caption(["Pkd1", "Lcn2"], rows, ["KO", "WT"], True)
     assert "show each sample's group." in caption
     assert "Sex and Age are not shown because they are not provided" in caption
     assert caption.endswith("Only groups were tested.")
@@ -589,8 +599,8 @@ def test_update_plot_drops_track_missing_for_all_samples(monkeypatch):
     """The page's heatmap leaves out a sex track with no data."""
     rows = _heatmap_rows()
     rows["sex"] = "Not provided"
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
-    fig = charts.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_plot_args())[0]
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: rows)
+    fig = analysis.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_plot_args())[0]
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     tracks = [t.y[0] for t in fig.data if t.type == "heatmap"][:-1]
     assert tracks == ["Group", "Age"]
@@ -604,8 +614,8 @@ def _tracks_args(tracks):
 
 def test_unticked_track_is_left_off_heatmap(monkeypatch):
     """Unticking Sex removes its track even though the data has sex."""
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: _heatmap_rows())
-    fig, _, caption, _, _ = charts.update_plot(
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: _heatmap_rows())
+    fig, _, caption, _, _ = analysis.update_plot(
         "PRJNA1", ["Pkd1", "Lcn2"], *_tracks_args(["age"])
     )
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
@@ -619,8 +629,8 @@ def test_unticked_track_is_left_off_heatmap(monkeypatch):
 def test_unticking_all_tracks_keeps_group(monkeypatch):
     """With every track unticked, Group is still drawn; samples unchanged."""
     rows = _heatmap_rows()
-    monkeypatch.setattr(charts, "_get_heatmap_data", lambda *a: rows)
-    fig = charts.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_tracks_args([]))[0]
+    monkeypatch.setattr(analysis, "_get_heatmap_data", lambda *a: rows)
+    fig = analysis.update_plot("PRJNA1", ["Pkd1", "Lcn2"], *_tracks_args([]))[0]
     assert not isinstance(fig, dict)  # update_plot returns {} with no dataset
     tracks = [t.y[0] for t in fig.data if t.type == "heatmap"][:-1]
     assert tracks == ["Group"]
@@ -629,30 +639,30 @@ def test_unticking_all_tracks_keeps_group(monkeypatch):
 
 def test_chosen_tracks_defaults_to_all():
     """Before the checklist renders (None), all tracks are drawn."""
-    assert charts._chosen_tracks(None) == ["genotype", "sex", "age"]
-    assert charts._chosen_tracks(["age", "sex"]) == ["genotype", "sex", "age"]
+    assert analysis._chosen_tracks(None) == ["genotype", "sex", "age"]
+    assert analysis._chosen_tracks(["age", "sex"]) == ["genotype", "sex", "age"]
 
 
 def test_heatmap_tracks_control_only_for_several_genes():
     """The track checklist is shown for a heatmap, hidden for one gene."""
     sexes, ages = ["female", "male"], ["21:21"]
-    style, options = charts.toggle_heatmap_tracks(["Pkd1", "Lcn2"], sexes, ages)
+    style, options = analysis.toggle_heatmap_tracks(["Pkd1", "Lcn2"], sexes, ages)
     assert style == {}
     assert [o["value"] for o in options] == ["sex", "age"]
     for genes in (["Pkd1"], []):
-        style, _ = charts.toggle_heatmap_tracks(genes, sexes, ages)
+        style, _ = analysis.toggle_heatmap_tracks(genes, sexes, ages)
         assert style == {"display": "none"}
 
 
 def test_heatmap_tracks_drop_all_missing_track():
     """A track whose selected values are all missing loses its checkbox."""
     genes = ["Pkd1", "Lcn2"]
-    style, options = charts.toggle_heatmap_tracks(
+    style, options = analysis.toggle_heatmap_tracks(
         genes, ["Not provided"], ["21:21", "raw:Not provided"]
     )
     assert style == {}
     assert [o["value"] for o in options] == ["age"]
-    _, options = charts.toggle_heatmap_tracks(
+    _, options = analysis.toggle_heatmap_tracks(
         genes, ["Not provided", "male"], ["raw:Not applicable"]
     )
     assert [o["value"] for o in options] == ["sex"]
@@ -660,7 +670,7 @@ def test_heatmap_tracks_drop_all_missing_track():
 
 def test_heatmap_tracks_hidden_when_no_track_left():
     """With both tracks all missing, the whole checklist is hidden."""
-    style, options = charts.toggle_heatmap_tracks(
+    style, options = analysis.toggle_heatmap_tracks(
         ["Pkd1", "Lcn2"], ["Not applicable"], ["raw:", "raw:Not provided"]
     )
     assert style == {"display": "none"}
@@ -669,53 +679,53 @@ def test_heatmap_tracks_hidden_when_no_track_left():
 
 def test_heatmap_tracks_kept_for_empty_selection():
     """An empty filter keeps its checkbox; the plot shows a filter message."""
-    assert charts._available_tracks([], None) == ["sex", "age"]
+    assert analysis._available_tracks([], None) == ["sex", "age"]
 
 
 def test_gene_options_empty_until_user_types(monkeypatch):
     """No search lists only kept genes, never the first genes alphabetically."""
     searched = []
     monkeypatch.setattr(
-        charts,
+        analysis,
         "_search_genes",
         lambda term, bp: searched.append((term, bp)) or ["Pkd1"],
     )
-    monkeypatch.setattr(charts, "_genes_in_dataset", lambda genes, bp: genes)
-    assert charts.filter_gene_options("", "PRJNA1", [], "") == []
-    assert charts.filter_gene_options(None, "PRJNA1", ["Lcn2"], "") == [
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
+    assert analysis.filter_gene_options("", "PRJNA1", [], "") == []
+    assert analysis.filter_gene_options(None, "PRJNA1", ["Lcn2"], "") == [
         {"label": "Lcn2", "value": "Lcn2"}
     ]
     assert searched == []
-    options = charts.filter_gene_options("Pkd", "PRJNA1", ["Lcn2"], "")
+    options = analysis.filter_gene_options("Pkd", "PRJNA1", ["Lcn2"], "")
     assert [o["value"] for o in options] == ["Lcn2", "Pkd1"]
     assert searched == [("Pkd", "PRJNA1")]
 
 
 def test_gene_options_drop_genes_not_in_dataset(monkeypatch):
     """Selected genes without data in the dataset are not kept as options."""
-    monkeypatch.setattr(charts, "_search_genes", lambda term, bp: [])
+    monkeypatch.setattr(analysis, "_search_genes", lambda term, bp: [])
     monkeypatch.setattr(
-        charts,
+        analysis,
         "_genes_in_dataset",
         lambda genes, bp: [g for g in genes if g == "Pkd1"],
     )
-    options = charts.filter_gene_options(None, "PRJNA1", ["PKD1", "Pkd1"], "")
+    options = analysis.filter_gene_options(None, "PRJNA1", ["PKD1", "Pkd1"], "")
     assert [o["value"] for o in options] == ["Pkd1"]
 
 
 def _stub_selector_queries(monkeypatch):
     """Stub the dataset queries update_selectors makes."""
-    monkeypatch.setattr(charts, "_get_genotypes", lambda bp: ["WT"])
-    monkeypatch.setattr(charts, "_get_sample_types_for_dataset", lambda bp: [])
-    monkeypatch.setattr(charts, "_get_sexes_for_dataset", lambda bp: [])
-    monkeypatch.setattr(charts, "_get_age_ranges_for_dataset", lambda bp: [])
-    monkeypatch.setattr(charts, "_genes_in_dataset", lambda genes, bp: genes)
+    monkeypatch.setattr(analysis, "_get_genotypes", lambda bp: ["WT"])
+    monkeypatch.setattr(analysis, "_get_sample_types_for_dataset", lambda bp: [])
+    monkeypatch.setattr(analysis, "_get_sexes_for_dataset", lambda bp: [])
+    monkeypatch.setattr(analysis, "_get_age_ranges_for_dataset", lambda bp: [])
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
 
 
 def test_no_default_gene_without_url(monkeypatch):
     """Without a gene in the URL, the gene box starts empty."""
     _stub_selector_queries(monkeypatch)
-    genes, *_, applied = charts.update_selectors("PRJNA1", [], "", False)
+    genes, *_, applied = analysis.update_selectors("PRJNA1", [], "", False)
     assert genes == []
     assert applied is True
 
@@ -723,8 +733,8 @@ def test_no_default_gene_without_url(monkeypatch):
 def test_url_genes_still_preselected(monkeypatch):
     """Genes from the home page (URL) are still selected on first load."""
     _stub_selector_queries(monkeypatch)
-    monkeypatch.setattr(charts, "_resolve_url_genes", lambda url: ["Pkd1", "Pkd2"])
-    genes = charts.update_selectors("PRJNA1", [], "?gene=Pkd1,Pkd2", False)[0]
+    monkeypatch.setattr(analysis, "_resolve_url_genes", lambda url: ["Pkd1", "Pkd2"])
+    genes = analysis.update_selectors("PRJNA1", [], "?gene=Pkd1,Pkd2", False)[0]
     assert genes == ["Pkd1", "Pkd2"]
 
 
@@ -732,9 +742,9 @@ def test_selected_genes_not_in_new_dataset_are_dropped(monkeypatch):
     """Switching dataset keeps only the selected genes that dataset has."""
     _stub_selector_queries(monkeypatch)
     monkeypatch.setattr(
-        charts,
+        analysis,
         "_genes_in_dataset",
         lambda genes, bp: [g for g in genes if g != "PKD1"],
     )
-    genes = charts.update_selectors("PRJNA1", ["PKD1", "Pkd2"], "", True)[0]
+    genes = analysis.update_selectors("PRJNA1", ["PKD1", "Pkd2"], "", True)[0]
     assert genes == ["Pkd2"]

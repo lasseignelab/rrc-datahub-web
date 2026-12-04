@@ -153,7 +153,7 @@
         var data = plotEl.data || [];
         var heatmap = data.some(function (t) { return t.type === "heatmap"; });
         // A figure with no traces is a message shown in place of the plot
-        // (see _message_figure in pages/charts.py); the caption repeats it.
+        // (see _message_figure in pages/analysis.py); the caption repeats it.
         var message = data.length === 0 &&
             ((plotEl.layout || {}).annotations || []).length > 0;
         var label = heatmap

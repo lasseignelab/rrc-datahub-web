@@ -1,5 +1,5 @@
 /*
- * Charts plot: narrow-screen layout (WCAG 1.4.10 Reflow, 400% zoom).
+ * Analysis page plot: narrow-screen layout (WCAG 1.4.10 Reflow, 400% zoom).
  *
  * Violin plot: below NARROW_PX the plot's tick labels wrap onto several
  * lines and carry each group's n, the legend is hidden (the axis now names

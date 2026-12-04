@@ -1,4 +1,4 @@
-# Charts page: TPM violin plot (one gene) or heatmap (several genes) driven
+# Analysis page: TPM violin plot (one gene) or heatmap (several genes) driven
 # by the PostgreSQL database.
 # flake8: noqa: E501
 
@@ -49,7 +49,12 @@ from components.tpm_violin_plot_plotly import (
 from db.connection import SessionLocal
 from db.models import Dataset, Gene, Sample, SampleGene
 
-dash.register_page(__name__, path="/charts")
+dash.register_page(
+    __name__,
+    path="/analysis",
+    name="Analysis",
+    title="Analysis | PKD RRC DataHub",
+)
 
 log = logging.getLogger(__name__)
 
@@ -528,7 +533,7 @@ def _genes_in_dataset(genes: list[str], bioproject: str | None) -> list[str]:
 
 
 def _url_gene_candidates(url_search: str | None) -> list[str]:
-    """Return the gene names written in a charts URL, in order, deduplicated.
+    """Return the gene names written in an Analysis URL, in order, deduplicated.
 
     Accepts ?gene=Pkd1, ?gene=Pkd1,Pkd2 and repeated ?gene= parameters.
     """
@@ -585,8 +590,8 @@ def _as_gene_list(value) -> list[str]:
 
 
 # Dataset-filter query parameters that the home-page data chat puts in its
-# chart links (built by components.chat_assistant.build_chart_link). Each may
-# repeat, e.g. ?sex=female&sex=male.
+# Analysis page links (built by components.chat_assistant.build_analysis_link).
+# Each may repeat, e.g. ?sex=female&sex=male.
 _URL_LIST_FILTERS = ("scientific_name", "sex", "underlying_variant", "sample_type")
 
 
@@ -600,7 +605,7 @@ def _parse_url_number(raw: str | None) -> float | None:
 
 
 def _parse_url_filters(url_search: str | None) -> dict:
-    """Return the dataset-filter settings carried in a charts URL query.
+    """Return the dataset-filter settings carried in an Analysis page URL query.
 
     Keys: "datasets" (upper-cased BioProject accessions from the
     comma-separated ?datasets= list, in the order given), one list per name
@@ -1883,7 +1888,7 @@ layout = html.Div(
         # ---- Contact, partner logos, and version footer ----
         footer(),
     ],
-    className="charts-page",
+    className="analysis-page",
 )
 
 # ---------------------------------------------------------------------------
@@ -2150,7 +2155,7 @@ def filter_gene_options(search, bioproject, current_genes, url_search):
 
     Genes supplied in the URL are also included so that genes selected
     from the landing-page search or a shared link remain visible in the
-    dropdown when the charts page loads.
+    dropdown when the Analysis page loads.
     """
     genes = _search_genes(search, bioproject) if search else []
 
