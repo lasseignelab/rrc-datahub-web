@@ -710,3 +710,99 @@ def test_url_genes_still_preselected(monkeypatch):
     monkeypatch.setattr(charts, "_resolve_url_genes", lambda url: ["Pkd1", "Pkd2"])
     genes = charts.update_selectors("PRJNA1", [], "?gene=Pkd1,Pkd2", False)[0]
     assert genes == ["Pkd1", "Pkd2"]
+
+
+def test_split_gene_list_accepts_spaces_commas_and_mixed():
+    """Pasted lists split on commas, semicolons and whitespace, deduplicated."""
+    assert charts._split_gene_list("Pkd1 Pkd2") == ["Pkd1", "Pkd2"]
+    assert charts._split_gene_list("Pkd1,Pkd2, Lcn2") == ["Pkd1", "Pkd2", "Lcn2"]
+    assert charts._split_gene_list(" Pkd1 ,\tPkd2;; pkd1 ") == ["Pkd1", "Pkd2"]
+    assert charts._split_gene_list("") == []
+    assert charts._has_gene_separator("Pkd1 Pkd2")
+    assert not charts._has_gene_separator("Pkd1")
+    assert not charts._has_gene_separator(None)
+
+
+def _stub_gene_table(monkeypatch, genes):
+    """Resolve names case-insensitively against a fixed gene list."""
+    by_lower = {g.lower(): g for g in genes}
+    monkeypatch.setattr(
+        charts,
+        "_resolve_gene_names",
+        lambda names: [by_lower[n.lower()] for n in names if n.lower() in by_lower],
+    )
+
+
+def test_pasted_gene_list_adds_genes_and_clears_search(monkeypatch):
+    """A pasted list is added after the current genes in database spelling."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Pkd2", "Lcn2"])
+    value, search, status = charts.add_pasted_genes("pkd2, Lcn2 Pkd1", ["Pkd1"])
+    assert value == ["Pkd1", "Pkd2", "Lcn2"]
+    assert search == ""
+    assert status == "Added 2 genes."
+
+
+def test_pasted_gene_list_reports_names_not_found(monkeypatch):
+    """Names that match no gene are listed; found genes are still added."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    value, search, status = charts.add_pasted_genes("Pkd1 Fake1,Fake2", [])
+    assert value == ["Pkd1"]
+    assert search == ""
+    assert status == (
+        "Added 1 gene. Not found: Fake1, Fake2. "
+        "Separate gene names with spaces, commas or line breaks."
+    )
+
+
+def test_pasted_gene_list_with_no_matches_keeps_text(monkeypatch):
+    """With no matching gene the box keeps the text and says none were found."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    value, search, status = charts.add_pasted_genes("Fake1 Fake2", ["Pkd1"])
+    assert value is charts.no_update
+    assert search is charts.no_update
+    assert status == (
+        "No genes found for: Fake1, Fake2. "
+        "Separate gene names with spaces, commas or line breaks."
+    )
+
+
+def test_ordinary_typing_is_not_treated_as_a_list(monkeypatch):
+    """Typing one name (or a partial name and a space) leaves the box alone."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    assert charts.add_pasted_genes("Pkd", ["Lcn2"]) == (
+        charts.no_update,
+        charts.no_update,
+        "",
+    )
+    assert charts.add_pasted_genes("Pk ", []) == (
+        charts.no_update,
+        charts.no_update,
+        "",
+    )
+    value, search, _ = charts.add_pasted_genes("pkd1 ", [])
+    assert value == ["Pkd1"] and search == ""
+
+
+def test_gene_options_skip_search_for_pasted_list(monkeypatch):
+    """A pasted list is not sent to the prefix search."""
+    searched = []
+    monkeypatch.setattr(charts, "_search_genes", lambda t: searched.append(t) or [])
+    charts.filter_gene_options("Pkd1, Pkd2", [], "")
+    assert searched == []
+
+
+def test_gene_search_sends_pasted_genes_as_options(monkeypatch):
+    """Pasted genes come back in the options too, or Dash 4 drops them."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Pkd2", "Lcn2", "Umod"])
+    monkeypatch.setattr(charts, "_resolve_url_genes", lambda url: [])
+    monkeypatch.setattr(charts, "_search_genes", lambda t: [])
+    options, value, search, status = charts.update_gene_search(
+        "Pkd1 Pkd2 Lcn2 Umod", [], ""
+    )
+    assert value == ["Pkd1", "Pkd2", "Lcn2", "Umod"]
+    assert [o["value"] for o in options] == value
+    assert search == ""
+    assert status == "Added 4 genes."
+    # Clearing the box afterwards keeps the report.
+    _, value, _, status = charts.update_gene_search("", value, "")
+    assert value is charts.no_update and status is charts.no_update

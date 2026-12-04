@@ -4,6 +4,7 @@
 
 import logging
 import math
+import re
 from collections import Counter
 from urllib.parse import parse_qs
 
@@ -586,7 +587,45 @@ def _resolve_url_genes(url_search: str | None) -> list[str]:
     the database spelling. Used to pre-select genes when the landing-page
     search box or a shared link opens this page.
     """
-    candidates = _url_gene_candidates(url_search)
+    return _resolve_gene_names(_url_gene_candidates(url_search))
+
+
+# Separators in a pasted gene list: commas, semicolons and any whitespace
+# (spaces, tabs). The dropdown's search box is a one-line input, so the
+# browser would delete line breaks from pasted text; assets/gene_paste.js
+# turns them into spaces first.
+_GENE_LIST_SEPARATORS = re.compile(r"[,;\s]+")
+
+
+# Added to "not found" reports: names run together without a separator
+# (e.g. "AppApoe") are the likeliest cause, and are not split by guessing
+# because human symbols (all capitals) give no boundary to split on.
+_SEPARATOR_HINT = "Separate gene names with spaces, commas or line breaks."
+
+
+def _has_gene_separator(text: str | None) -> bool:
+    """Return True if text looks like a list of genes rather than one name."""
+    return bool(text) and bool(_GENE_LIST_SEPARATORS.search(text))
+
+
+def _split_gene_list(text: str | None) -> list[str]:
+    """Split a pasted gene list on commas, semicolons or whitespace.
+
+    Returns the names in order, deduplicated case-insensitively.
+    """
+    names = [n for n in _GENE_LIST_SEPARATORS.split(text or "") if n]
+    seen = {}
+    for name in names:
+        seen.setdefault(name.lower(), name)
+    return list(seen.values())
+
+
+def _resolve_gene_names(candidates: list[str]) -> list[str]:
+    """Return the candidates that match real genes in the database.
+
+    Matching is case-insensitive and exact; results keep the candidate order
+    and the database spelling.
+    """
     if not candidates:
         return []
     session = SessionLocal()
@@ -1528,12 +1567,23 @@ layout = html.Div(
                                                 ),
                                                 html.Small(
                                                     "Type to search, then pick "
-                                                    "one or more genes. One "
+                                                    "one or more genes, or "
+                                                    "paste a list separated by "
+                                                    "spaces, commas or line "
+                                                    "breaks. One "
                                                     "gene shows a violin "
                                                     "plot; 2 to "
                                                     f"{_MAX_HEATMAP_GENES} "
                                                     "genes show a heatmap.",
                                                     id="gene-select-help",
+                                                    className="form-text",
+                                                ),
+                                                # Result of a pasted gene list
+                                                # (genes added, names not
+                                                # found); announced politely.
+                                                html.Div(
+                                                    id="gene-paste-status",
+                                                    role="status",
                                                     className="form-text",
                                                 ),
                                             ],
@@ -2083,10 +2133,28 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 
 @callback(
     Output("gene-select", "options"),
+    Output("gene-select", "value", allow_duplicate=True),
+    Output("gene-select", "search_value"),
+    Output("gene-paste-status", "children"),
     Input("gene-select", "search_value"),
     State("gene-select", "value"),
     State("url", "search"),
+    prevent_initial_call="initial_duplicate",
 )
+def update_gene_search(search, current_genes, url_search):
+    """Handle the gene search box: list matches, or add a pasted gene list.
+
+    One callback sets the options and the value together: Dash 4's dropdown
+    drops any selected value that is not among its options, so pasted genes
+    sent without matching options were removed again on the client.
+    """
+    value, new_search, status = add_pasted_genes(search, current_genes)
+    genes = current_genes if value is no_update else value
+    shown_search = search if new_search is no_update else new_search
+    options = filter_gene_options(shown_search, genes, url_search)
+    return options, value, new_search, status
+
+
 def filter_gene_options(search, current_genes, url_search):
     """Return matching genes while keeping the selected genes visible.
 
@@ -2097,7 +2165,10 @@ def filter_gene_options(search, current_genes, url_search):
     from the landing-page search or a shared link remain visible in the
     dropdown when the charts page loads.
     """
-    genes = _search_genes(search) if search else []
+    # A pasted list ("Pkd1, Pkd2") is handled by add_pasted_genes; it is not
+    # a prefix of any gene name, so skip the search query.
+    is_query = bool(search) and not _has_gene_separator(search)
+    genes = _search_genes(search) if is_query else []
 
     genes_to_keep = list(
         dict.fromkeys(_as_gene_list(current_genes) + _resolve_url_genes(url_search))
@@ -2106,6 +2177,51 @@ def filter_gene_options(search, current_genes, url_search):
     genes = genes_to_keep + [gene for gene in genes if gene not in genes_to_keep]
 
     return [{"label": gene, "value": gene} for gene in genes]
+
+
+def add_pasted_genes(search, current_genes):
+    """Add the genes in a pasted space- or comma-separated list.
+
+    Text with no separator is an ordinary search and is left alone. A list
+    adds every name that matches a gene (case-insensitive, exact) after the
+    genes already selected and clears the search box; names that match no
+    gene are reported in the status line below the help text. A single name
+    followed by a space or comma (e.g. typing "Pkd1 ") that matches no gene
+    is left in the box so the user can keep typing.
+    """
+    if not search:
+        # Empty box (including the clear after a paste): keep the report.
+        return no_update, no_update, no_update
+    if not _has_gene_separator(search):
+        # Ordinary typing: clear any earlier paste report.
+        return no_update, no_update, ""
+
+    names = _split_gene_list(search)
+    found = _resolve_gene_names(names)
+    found_lower = {g.lower() for g in found}
+    missing = [n for n in names if n.lower() not in found_lower]
+
+    if not found:
+        if len(names) <= 1:
+            return no_update, no_update, ""
+        return (
+            no_update,
+            no_update,
+            f"No genes found for: {', '.join(missing)}. {_SEPARATOR_HINT}",
+        )
+
+    current = _as_gene_list(current_genes)
+    new_genes = [g for g in found if g not in current]
+    status = (
+        f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}"
+        if new_genes
+        else "All pasted genes were already selected"
+    )
+    if missing:
+        status += f". Not found: {', '.join(missing)}. {_SEPARATOR_HINT}"
+    else:
+        status += "."
+    return current + new_genes, "", status
 
 
 # ---------------------------------------------------------------------------
