@@ -1,4 +1,5 @@
-# Analysis page: TPM violin plot driven by the PostgreSQL database.
+# Analysis page: TPM violin plot (one gene) or heatmap (several genes) driven
+# by the PostgreSQL database.
 # flake8: noqa: E501
 
 import logging
@@ -9,6 +10,7 @@ from urllib.parse import parse_qs
 import dash
 import dash_bootstrap_components as dbc
 import pandas as pd
+import plotly.graph_objects as go
 from dash import (
     Input,
     Output,
@@ -25,6 +27,18 @@ from sqlalchemy import and_, func, or_
 from components.footer import footer
 from components.page_header import create_page_header
 from components.section_header import section_header
+from components.tpm_heatmap_plotly import (
+    MISSING_LABELS,
+    SEX_PALETTE,
+    build_expression_matrix,
+    constant_genes,
+    gene_stats,
+    informative_annotations,
+    join_and,
+    ordered_palette,
+    plot_tpm_heatmap_plotly,
+    sample_annotations,
+)
 from components.tpm_violin_plot_plotly import (
     DEFAULT_COLORS,
     SUBTITLE_SEPARATOR,
@@ -58,6 +72,16 @@ def logo(src, alt, extra_class=""):
 
 
 _GENE_SEARCH_LIMIT = 50
+# Most genes one heatmap shows; beyond this, rows get too thin to read.
+_MAX_HEATMAP_GENES = 50
+# Shown in place of the plot when every gene has been cleared.
+_NO_GENES_MESSAGE = "Type a gene name in Gene selection to plot it."
+# Shown in place of the plot when a plot filter has nothing selected.
+_NO_FILTER_VALUES_MESSAGE = (
+    "Select at least one group, sample type, sex and age to plot."
+)
+# Graph size for the violin plot; the heatmap sets its own height.
+_VIOLIN_GRAPH_STYLE = {"width": "100%", "minHeight": "450px"}
 _WILDTYPE_VALUE = "wild-type"
 
 
@@ -545,27 +569,61 @@ def _search_genes(search: str) -> list[str]:
         session.close()
 
 
-def _resolve_url_gene(url_search: str | None) -> str | None:
-    """Return the gene name from a '?gene=...' URL query string if it
-    matches a real gene in the database (case-insensitive exact match),
-    else None. Used to let the landing-page search box pre-select a gene
-    when it redirects here.
+def _url_gene_candidates(url_search: str | None) -> list[str]:
+    """Return the gene names written in an Analysis URL, in order, deduplicated.
+
+    Accepts ?gene=Pkd1, ?gene=Pkd1,Pkd2 and repeated ?gene= parameters.
     """
-    if not url_search:
-        return None
-    candidate = parse_qs(url_search.lstrip("?")).get("gene", [None])[0]
-    if not candidate:
-        return None
+    params = parse_qs((url_search or "").lstrip("?"))
+    names = [
+        name.strip()
+        for raw in params.get("gene", [])
+        for name in raw.split(",")
+        if name.strip()
+    ]
+    return list(dict.fromkeys(names))
+
+
+def _resolve_url_genes(url_search: str | None) -> list[str]:
+    """Return the '?gene=...' URL genes that match real genes in the database.
+
+    Matching is case-insensitive and exact; results keep the URL order and
+    the database spelling. Used to pre-select genes when the landing-page
+    search box or a shared link opens this page.
+    """
+    candidates = _url_gene_candidates(url_search)
+    if not candidates:
+        return []
     session = SessionLocal()
     try:
-        match = (
+        rows = (
             session.query(Gene.gene_name)
-            .filter(func.lower(Gene.gene_name) == candidate.lower())
-            .first()
+            .filter(func.lower(Gene.gene_name).in_([c.lower() for c in candidates]))
+            .all()
         )
-        return match[0] if match else None
     finally:
         session.close()
+    by_lower = {name.lower(): name for (name,) in rows if name}
+    return [by_lower[c.lower()] for c in candidates if c.lower() in by_lower]
+
+
+def _resolve_url_gene(url_search: str | None) -> str | None:
+    """Return the first valid '?gene=...' URL gene, or None."""
+    genes = _resolve_url_genes(url_search)
+    return genes[0] if genes else None
+
+
+def _as_gene_list(value) -> list[str]:
+    """Return the gene dropdown value as a list of unique gene names.
+
+    The dropdown is multi-select, but its value can still arrive as a single
+    string (e.g. from an older saved state) or None.
+    """
+    if not value:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return list(dict.fromkeys(v for v in value if v))
 
 
 # Dataset-filter query parameters that the home-page data chat puts in its
@@ -772,6 +830,44 @@ def _readable_sample_type(raw: str) -> str:
     return raw.replace("_", " ").replace("-", " ").title()
 
 
+def _age_conditions(age_ranges: list[str]) -> list:
+    """Return SQL conditions matching the selected age-filter values.
+
+    Values are 'lo:hi' day bounds, or 'raw:<label>' for samples with no
+    parsed age range (grouped by their age_raw label).
+    """
+    age_conds = []
+    for val in age_ranges:
+        if val.startswith("raw:"):
+            label = val[4:]
+            if label == "Not provided":
+                age_conds.append(
+                    and_(
+                        Sample.age_range.is_(None),
+                        or_(
+                            Sample.age_raw.is_(None),
+                            Sample.age_raw.in_(["", "Not provided"]),
+                        ),
+                    )
+                )
+            else:
+                age_conds.append(
+                    and_(
+                        Sample.age_range.is_(None),
+                        Sample.age_raw == label,
+                    )
+                )
+        else:
+            lo, hi = (int(x) for x in val.split(":"))
+            age_conds.append(
+                and_(
+                    func.lower(Sample.age_range) == lo,
+                    func.upper(Sample.age_range) == hi,
+                )
+            )
+    return age_conds
+
+
 def _get_tpm_data(
     bioproject: str,
     gene_name: str,
@@ -796,40 +892,79 @@ def _get_tpm_data(
                 Sample.sex.in_(sexes),
             )
         )
-        age_conds = []
-        for val in age_ranges:
-            if val.startswith("raw:"):
-                label = val[4:]
-                if label == "Not provided":
-                    age_conds.append(
-                        and_(
-                            Sample.age_range.is_(None),
-                            or_(
-                                Sample.age_raw.is_(None),
-                                Sample.age_raw.in_(["", "Not provided"]),
-                            ),
-                        )
-                    )
-                else:
-                    age_conds.append(
-                        and_(
-                            Sample.age_range.is_(None),
-                            Sample.age_raw == label,
-                        )
-                    )
-            else:
-                lo, hi = (int(x) for x in val.split(":"))
-                age_conds.append(
-                    and_(
-                        func.lower(Sample.age_range) == lo,
-                        func.upper(Sample.age_range) == hi,
-                    )
-                )
+        age_conds = _age_conditions(age_ranges)
         if age_conds:
             query = query.filter(or_(*age_conds))
         return pd.DataFrame(query.all(), columns=["genotype", "TPM"])
     finally:
         session.close()
+
+
+def _age_label(age_lo, age_hi, age_raw) -> str:
+    """Return a sample's age label, matching the age filter's option labels."""
+    if age_lo is not None and age_hi is not None:
+        return _fmt(int(age_lo), int(age_hi))
+    if age_raw and age_raw not in ("Not provided", ""):
+        return age_raw
+    return "Not provided"
+
+
+def _get_heatmap_data(
+    bioproject: str,
+    gene_names: list[str],
+    sample_types: list[str],
+    sexes: list[str],
+    age_ranges: list[str],
+) -> pd.DataFrame:
+    """Return long TPM rows for several genes, with each sample's metadata.
+
+    Columns: run, gene, TPM, genotype, sex, age (age as the same label the
+    age filter shows). Same dataset and plot filters as _get_tpm_data.
+    """
+    session = SessionLocal()
+    try:
+        query = (
+            session.query(
+                Sample.run,
+                Gene.gene_name,
+                SampleGene.tpm,
+                Sample.genotype,
+                Sample.sex,
+                func.lower(Sample.age_range),
+                func.upper(Sample.age_range),
+                Sample.age_raw,
+            )
+            .join(SampleGene, SampleGene.sample_id == Sample.id)
+            .join(Gene, Gene.id == SampleGene.gene_id)
+            .join(Dataset, Dataset.id == Sample.dataset_id)
+            .filter(
+                Dataset.bioproject == bioproject,
+                Gene.gene_name.in_(gene_names),
+                Sample.genotype.isnot(None),
+                Sample.sample_type.in_(sample_types),
+                Sample.sex.in_(sexes),
+            )
+        )
+        age_conds = _age_conditions(age_ranges)
+        if age_conds:
+            query = query.filter(or_(*age_conds))
+        rows = query.all()
+    finally:
+        session.close()
+    return pd.DataFrame(
+        [
+            {
+                "run": run,
+                "gene": gene,
+                "TPM": tpm,
+                "genotype": genotype,
+                "sex": sex,
+                "age": _age_label(age_lo, age_hi, age_raw),
+            }
+            for run, gene, tpm, genotype, sex, age_lo, age_hi, age_raw in rows
+        ],
+        columns=["run", "gene", "TPM", "genotype", "sex", "age"],
+    )
 
 
 def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
@@ -902,7 +1037,6 @@ except Exception as exc:
     log.warning("Could not load datasets from database: %s", exc)
     _datasets = []
 
-_initial_genes: list[str] = []
 _initial_genotypes: list[str] = []
 _initial_sample_types_for_plot: list[str] = []
 _initial_sexes_for_plot: list[str] = []
@@ -910,7 +1044,6 @@ _initial_age_ranges_for_plot: list[dict] = []
 
 if _datasets:
     try:
-        _initial_genes = _search_genes("")
         _initial_genotypes = _get_genotypes(_datasets[0])
         _initial_sample_types_for_plot = _get_sample_types_for_dataset(_datasets[0])
         _initial_sexes_for_plot = _get_sexes_for_dataset(_datasets[0])
@@ -932,9 +1065,10 @@ layout = html.Div(
                     title="Gene Expression Explorer",
                     description=(
                         "Explore gene expression across PKD datasets by "
-                        "filtering for key research characteristics, then choose a"
-                        " gene and one or more genotype groups to view violin "
-                        "plots and a summary table of log₁₀(TPM + 1) values."
+                        "filtering for key research characteristics, then choose"
+                        " genes and genotype groups to view a violin plot (one"
+                        " gene) or a heatmap (several genes) and a table of the"
+                        " values."
                     ),
                 ),
                 html.Section(
@@ -1034,79 +1168,103 @@ layout = html.Div(
                                                 ),
                                                 html.Div(
                                                     [
-                                                        html.Label(
-                                                            "Minimum",
-                                                            htmlFor="age-min-input",
-                                                            className="visually-hidden",
-                                                        ),
-                                                        dcc.Input(
-                                                            id="age-min-input",
-                                                            type="text",
-                                                            inputMode="numeric",
-                                                            debounce=True,
-                                                            value=_age_min,
-                                                            style={
-                                                                "flex": "1 1 0",
-                                                                "minWidth": "0",
-                                                            },
-                                                        ),
-                                                        html.Span(
-                                                            "–", className="px-1"
-                                                        ),
-                                                        html.Label(
-                                                            "Maximum",
-                                                            htmlFor="age-max-input",
-                                                            className="visually-hidden",
-                                                        ),
-                                                        dcc.Input(
-                                                            id="age-max-input",
-                                                            type="text",
-                                                            inputMode="numeric",
-                                                            debounce=True,
-                                                            value=_age_max,
-                                                            style={
-                                                                "flex": "1 1 0",
-                                                                "minWidth": "0",
-                                                            },
-                                                        ),
-                                                        html.Label(
-                                                            "Unit",
-                                                            id="age-unit-label",
-                                                            className=(
-                                                                "ms-2 fw-semibold "
-                                                                "text-nowrap"
-                                                            ),
-                                                        ),
-                                                        dcc.Dropdown(
-                                                            id="age-unit",
-                                                            options=[
-                                                                {
-                                                                    "label": "days",
-                                                                    "value": "days",
-                                                                },
-                                                                {
-                                                                    "label": "weeks",
-                                                                    "value": "weeks",
-                                                                },
-                                                                {
-                                                                    "label": "months",
-                                                                    "value": "months",
-                                                                },
-                                                                {
-                                                                    "label": "years",
-                                                                    "value": "years",
-                                                                },
+                                                        # Minimum – maximum stay on one line;
+                                                        # the unit wraps below them when narrow.
+                                                        html.Div(
+                                                            [
+                                                                html.Label(
+                                                                    "Minimum",
+                                                                    htmlFor="age-min-input",
+                                                                    className="visually-hidden",
+                                                                ),
+                                                                dcc.Input(
+                                                                    id="age-min-input",
+                                                                    type="text",
+                                                                    inputMode="numeric",
+                                                                    debounce=True,
+                                                                    value=_age_min,
+                                                                    style={
+                                                                        "flex": "1 1 0",
+                                                                        "minWidth": "3rem",
+                                                                    },
+                                                                ),
+                                                                html.Span(
+                                                                    "–",
+                                                                    className="px-1",
+                                                                ),
+                                                                html.Label(
+                                                                    "Maximum",
+                                                                    htmlFor="age-max-input",
+                                                                    className="visually-hidden",
+                                                                ),
+                                                                dcc.Input(
+                                                                    id="age-max-input",
+                                                                    type="text",
+                                                                    inputMode="numeric",
+                                                                    debounce=True,
+                                                                    value=_age_max,
+                                                                    style={
+                                                                        "flex": "1 1 0",
+                                                                        "minWidth": "3rem",
+                                                                    },
+                                                                ),
                                                             ],
-                                                            value="days",
-                                                            clearable=False,
+                                                            className=(
+                                                                "d-flex align-items-center gap-2"
+                                                            ),
+                                                            style={"flex": "1 1 8rem"},
+                                                        ),
+                                                        # Unit label and dropdown wrap together
+                                                        # (label above dropdown if narrower).
+                                                        html.Div(
+                                                            [
+                                                                html.Label(
+                                                                    "Unit",
+                                                                    id="age-unit-label",
+                                                                    className=(
+                                                                        "fw-semibold "
+                                                                        "text-nowrap"
+                                                                    ),
+                                                                ),
+                                                                dcc.Dropdown(
+                                                                    id="age-unit",
+                                                                    options=[
+                                                                        {
+                                                                            "label": "days",
+                                                                            "value": "days",
+                                                                        },
+                                                                        {
+                                                                            "label": "weeks",
+                                                                            "value": "weeks",
+                                                                        },
+                                                                        {
+                                                                            "label": "months",
+                                                                            "value": "months",
+                                                                        },
+                                                                        {
+                                                                            "label": "years",
+                                                                            "value": "years",
+                                                                        },
+                                                                    ],
+                                                                    value="days",
+                                                                    clearable=False,
+                                                                    style={
+                                                                        "flex": "1.3 1 0",
+                                                                        "minWidth": "110px",
+                                                                    },
+                                                                ),
+                                                            ],
+                                                            className=(
+                                                                "d-flex flex-wrap "
+                                                                "align-items-center gap-2"
+                                                            ),
                                                             style={
-                                                                "flex": "1.3 1 0",
-                                                                "minWidth": "110px",
+                                                                "flex": "1.3 1 9rem"
                                                             },
                                                         ),
                                                     ],
                                                     className=(
-                                                        "d-flex align-items-center "
+                                                        "d-flex flex-wrap align-items-center "
                                                         "gap-2 mt-1"
                                                     ),
                                                 ),
@@ -1351,26 +1509,43 @@ layout = html.Div(
                                         dbc.Col(
                                             [
                                                 html.Label(
-                                                    "Gene",
+                                                    "Gene selection",
                                                     id="gene-select-label",
                                                     htmlFor="gene-select",
                                                     className="fw-semibold",
                                                 ),
                                                 dcc.Dropdown(
                                                     id="gene-select",
-                                                    options=[
-                                                        {"label": g, "value": g}
-                                                        for g in _initial_genes
-                                                    ],
-                                                    value=(
-                                                        _initial_genes[0]
-                                                        if _initial_genes
-                                                        else None
+                                                    # Empty until the user types:
+                                                    # the first genes alphabetically
+                                                    # are unannotated (e.g.
+                                                    # 0610005C13Rik) and look like
+                                                    # nothing is annotated.
+                                                    options=[],
+                                                    value=[],
+                                                    placeholder=(
+                                                        "Type a gene name, e.g. Pkd1"
                                                     ),
-                                                    clearable=False,
+                                                    multi=True,
+                                                    # The x button clears every
+                                                    # selected gene at once.
+                                                    clearable=True,
+                                                ),
+                                                html.Small(
+                                                    "Type to search, then pick "
+                                                    "one or more genes. One "
+                                                    "gene shows a violin "
+                                                    "plot; 2 to "
+                                                    f"{_MAX_HEATMAP_GENES} "
+                                                    "genes show a heatmap.",
+                                                    id="gene-select-help",
+                                                    className="form-text",
                                                 ),
                                             ],
                                             md=4,
+                                            # Hook for the CSS that hides the
+                                            # dropdown's "Select all" button.
+                                            className="gene-select-col",
                                         ),
                                         dbc.Col(
                                             [
@@ -1495,6 +1670,52 @@ layout = html.Div(
                                             ],
                                             md=4,
                                         ),
+                                        # Heatmap only: which annotation tracks
+                                        # to draw. Separate from the Sex and
+                                        # Age filters above, which choose the
+                                        # samples. Hidden for a single gene.
+                                        dbc.Col(
+                                            [
+                                                html.Label(
+                                                    "Heatmap tracks",
+                                                    id="heatmap-tracks-label",
+                                                    className="fw-semibold",
+                                                ),
+                                                html.Div(
+                                                    dbc.Checklist(
+                                                        id="heatmap-tracks",
+                                                        options=[
+                                                            {
+                                                                "label": "Sex",
+                                                                "value": "sex",
+                                                            },
+                                                            {
+                                                                "label": "Age",
+                                                                "value": "age",
+                                                            },
+                                                        ],
+                                                        value=["sex", "age"],
+                                                        inline=True,
+                                                    ),
+                                                    role="group",
+                                                    **{
+                                                        "aria-labelledby": (
+                                                            "heatmap-tracks-label"
+                                                        )
+                                                    },
+                                                ),
+                                                html.Small(
+                                                    "Group is always shown. "
+                                                    "Untick a track to leave it "
+                                                    "off the heatmap.",
+                                                    id="heatmap-tracks-help",
+                                                    className="text-muted",
+                                                ),
+                                            ],
+                                            md=4,
+                                            id="heatmap-tracks-col",
+                                            style={"display": "none"},
+                                        ),
                                     ],
                                     className="g-3 mb-3",
                                 ),
@@ -1541,7 +1762,7 @@ layout = html.Div(
                                 html.Figure(
                                     [
                                         dcc.Graph(
-                                            id="violin-plot",
+                                            id="expression-plot",
                                             config={
                                                 "responsive": True,
                                                 "displayModeBar": False,
@@ -1871,23 +2092,21 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
     State("gene-select", "value"),
     State("url", "search"),
 )
-def filter_gene_options(search, current_gene, url_search):
-    """Return matching genes while keeping the selected gene visible.
+def filter_gene_options(search, current_genes, url_search):
+    """Return matching genes while keeping the selected genes visible.
 
-    The gene supplied in the URL is also included so that a gene selected
-    from the landing-page search remains visible in the dropdown when the
-    Analysis page loads.
+    Nothing is listed until the user types: an empty search returns only the
+    genes already selected (or from the URL), not the first 50 alphabetically.
+
+    Genes supplied in the URL are also included so that genes selected
+    from the landing-page search or a shared link remain visible in the
+    dropdown when the Analysis page loads.
     """
-    genes = _search_genes(search or "")
+    genes = _search_genes(search) if search else []
 
-    url_gene = _resolve_url_gene(url_search)
-
-    genes_to_keep = []
-    if current_gene:
-        genes_to_keep.append(current_gene)
-
-    if url_gene and url_gene not in genes_to_keep:
-        genes_to_keep.append(url_gene)
+    genes_to_keep = list(
+        dict.fromkeys(_as_gene_list(current_genes) + _resolve_url_genes(url_search))
+    )
 
     genes = genes_to_keep + [gene for gene in genes if gene not in genes_to_keep]
 
@@ -1917,35 +2136,37 @@ def filter_gene_options(search, current_gene, url_search):
     State("url", "search"),
     State("url-gene-applied", "data"),
 )
-def update_selectors(bioproject, current_gene, url_search, url_gene_applied):
+def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     """Reset group, sample type, sex, and age selections when the dataset
     changes. The gene selection is handled specially:
 
-    - On the very first load, a valid ?gene=<name> URL param (from the
-      landing-page search box) takes priority as the default.
-    - On every subsequent dataset change, whatever gene the user currently
-      has selected is preserved, rather than resetting to the first
-      alphabetical gene or re-applying the original URL param.
+    - On the very first load, valid ?gene=<name> URL params (from the
+      landing-page search box or a shared link) take priority as the default.
+    - On every subsequent dataset change, whatever genes the user currently
+      has selected are preserved, rather than resetting to the first
+      alphabetical gene or re-applying the original URL params.
+    - With neither, the gene box stays empty until the user types a gene.
     """
     if not bioproject:
-        return None, [], [], [], [], [], [], [], [], url_gene_applied
+        return [], [], [], [], [], [], [], [], [], url_gene_applied
 
-    genes = _search_genes("")
     genotypes = _get_genotypes(bioproject)
     sample_types = _get_sample_types_for_dataset(bioproject)
     sexes = _get_sexes_for_dataset(bioproject)
     age_range_opts = _get_age_ranges_for_dataset(bioproject)
 
+    # No default gene: the box stays empty unless the URL (home-page search
+    # or chat link) or the user's current choice supplies genes.
+    current = _as_gene_list(current_genes)
     if not url_gene_applied:
-        url_gene = _resolve_url_gene(url_search)
-        default_gene = url_gene or current_gene or (genes[0] if genes else None)
+        default_genes = _resolve_url_genes(url_search) or current
         gene_applied = True
     else:
-        default_gene = current_gene or (genes[0] if genes else None)
+        default_genes = current
         gene_applied = url_gene_applied
 
     return (
-        default_gene,
+        default_genes,
         [{"label": g, "value": g} for g in genotypes],
         genotypes,
         [{"label": _readable_sample_type(st), "value": st} for st in sample_types],
@@ -1963,10 +2184,55 @@ def update_selectors(bioproject, current_gene, url_search, url_gene_applied):
 # ---------------------------------------------------------------------------
 
 
+_TRACK_OPTIONS = [
+    {"label": "Sex", "value": "sex"},
+    {"label": "Age", "value": "age"},
+]
+
+
 @callback(
-    Output("violin-plot", "figure"),
+    Output("heatmap-tracks-col", "style"),
+    Output("heatmap-tracks", "options"),
+    Input("gene-select", "value"),
+    Input("plot-sex-select", "value"),
+    Input("plot-age-select", "value"),
+)
+def toggle_heatmap_tracks(gene_value, selected_sexes, selected_age_ranges):
+    """Show the heatmap-track checklist only when a heatmap is drawn.
+
+    A track whose selected filter values are all missing ("Not provided" or
+    "Not applicable") is left off the heatmap anyway, so its checkbox is
+    removed; with no checkbox left, the whole checklist is hidden.
+    """
+    available = _available_tracks(selected_sexes, selected_age_ranges)
+    options = [o for o in _TRACK_OPTIONS if o["value"] in available]
+    if len(_as_gene_list(gene_value)) > 1 and options:
+        return {}, options
+    return {"display": "none"}, options
+
+
+def _available_tracks(selected_sexes, selected_age_ranges):
+    """Return the tracks ("sex", "age") the current filters can fill.
+
+    An empty selection keeps the track: the plot shows a filter message then.
+    """
+    age_labels = [
+        v[4:] or "Not provided" if v.startswith("raw:") else v
+        for v in selected_age_ranges or []
+    ]
+    tracks = []
+    for track, values in (("sex", selected_sexes or []), ("age", age_labels)):
+        if not values or any(v not in MISSING_LABELS for v in values):
+            tracks.append(track)
+    return tracks
+
+
+@callback(
+    Output("expression-plot", "figure"),
     Output("download-meta", "children"),
     Output("plot-caption", "children"),
+    Output("expression-plot", "style"),
+    Output("plot-container", "className"),
     Input("dataset-selected", "data"),
     Input("gene-select", "value"),
     Input("group-select", "value"),
@@ -1974,46 +2240,71 @@ def update_selectors(bioproject, current_gene, url_search, url_gene_applied):
     Input("plot-sex-select", "value"),
     Input("plot-age-select", "value"),
     Input("stat-test", "value"),
+    Input("heatmap-tracks", "value"),
     State("group-select", "options"),
+    State("plot-age-select", "options"),
 )
 def update_plot(
     bioproject,
-    gene,
+    gene_value,
     selected_groups,
     selected_sample_types,
     selected_sexes,
     selected_age_ranges,
     add_stats,
+    heatmap_tracks,
     all_group_options,
+    age_options,
 ):
-    """Query TPM values for the selected gene and render the violin plot."""
-    meta = f"{bioproject}_{gene}" if bioproject and gene else ""
+    """Render a violin plot for one gene, or a heatmap for several.
+
+    One graph ("expression-plot") shows either, so the page's download and
+    accessibility scripts find it; the heatmap sets its own height and drops
+    the 16:9 box (class "plot-heatmap").
+    """
+    genes = _as_gene_list(gene_value)
+    meta = _download_name(bioproject, genes)
+    if bioproject and not genes:
+        # On first load (no gene in the URL) or after the clear-all button,
+        # prompt rather than leave a blank box.
+        return _message_outputs(meta, _NO_GENES_MESSAGE)
+    if not bioproject:
+        return {}, meta, "", _VIOLIN_GRAPH_STYLE, ""
     if (
-        not bioproject
-        or not gene
-        or not selected_groups
+        not selected_groups
         or not selected_sample_types
         or not selected_sexes
         or not selected_age_ranges
     ):
-        return {}, meta, ""
+        return _message_outputs(meta, _NO_FILTER_VALUES_MESSAGE)
 
+    stable_palette = _stable_palette(all_group_options)
+    show_stats = add_stats == "yes"
+    if len(genes) > 1:
+        return _update_heatmap(
+            bioproject,
+            genes,
+            selected_groups,
+            selected_sample_types,
+            selected_sexes,
+            selected_age_ranges,
+            show_stats,
+            stable_palette,
+            age_options,
+            _chosen_tracks(heatmap_tracks),
+        )
+
+    gene = genes[0]
     df = _get_tpm_data(
         bioproject, gene, selected_sample_types, selected_sexes, selected_age_ranges
     )
     if df.empty:
-        return {}, meta, f"No samples match the current filters for {gene}."
+        return _message_outputs(
+            meta, f"No samples match the current filters for {gene}."
+        )
 
     all_genotypes = sorted(df["genotype"].unique())
     df = df[df["genotype"].isin(selected_groups)]
-
-    # Assign colors by group identity using the full options list so colors
-    # stay stable when groups are removed from the filter.
-    all_option_values = [opt["value"] for opt in (all_group_options or [])]
-    stable_palette = {
-        g: DEFAULT_COLORS[i % len(DEFAULT_COLORS)]
-        for i, g in enumerate(all_option_values)
-    }
 
     group_order = [g for g in all_genotypes if g in selected_groups]
     fig = plot_tpm_violin_plotly(
@@ -2021,7 +2312,7 @@ def update_plot(
         group_col="genotype",
         group_label="Group",
         group_order=group_order,
-        show_stats=add_stats == "yes",
+        show_stats=show_stats,
         title=f"{gene} expression by group",
         dataset_accession=bioproject,
         palette=stable_palette,
@@ -2031,8 +2322,246 @@ def update_plot(
     pad = (y_max - y_min) * 0.05 if y_max > y_min else 0.5
     fig.update_layout(yaxis=dict(range=[y_min - pad, y_max + pad]))
 
-    caption = _plot_caption(gene, group_order, df, add_stats == "yes")
-    return fig, meta, caption
+    caption = _plot_caption(gene, group_order, df, show_stats)
+    return fig, meta, caption, _VIOLIN_GRAPH_STYLE, ""
+
+
+def _message_figure(message: str) -> go.Figure:
+    """Return a blank figure showing ``message`` where the plot would be.
+
+    Used instead of an empty figure, which Plotly draws as an empty grid, so
+    the reason nothing is plotted is seen where people look for the plot.
+    Each sentence starts a new line, since Plotly does not wrap text;
+    assets/plot_reflow.js rewraps the annotation named "plot-message" to fit
+    narrow plots (e.g. 400% zoom).
+    """
+    fig = go.Figure()
+    fig.add_annotation(
+        name="plot-message",
+        text=message.replace(". ", ".<br>"),
+        x=0.5,
+        y=0.5,
+        xref="paper",
+        yref="paper",
+        showarrow=False,
+        font={"family": "Arial", "size": 16},
+    )
+    fig.update_layout(
+        xaxis={"visible": False},
+        yaxis={"visible": False},
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+        margin={"l": 20, "r": 20, "t": 20, "b": 20},
+    )
+    return fig
+
+
+def _message_outputs(meta, message):
+    """Return update_plot outputs that show ``message`` in place of a plot.
+
+    The caption repeats the message so screen readers announce it.
+    """
+    return _message_figure(message), meta, message, _VIOLIN_GRAPH_STYLE, ""
+
+
+def _stable_palette(all_group_options) -> dict:
+    """Assign group colours by position in the full group options list.
+
+    Using every option (not just the selected ones) keeps a group's colour
+    stable when other groups are removed from the filter, and gives the
+    same colour in the violin plot and the heatmap's group track.
+    """
+    all_option_values = [opt["value"] for opt in (all_group_options or [])]
+    return {
+        g: DEFAULT_COLORS[i % len(DEFAULT_COLORS)]
+        for i, g in enumerate(all_option_values)
+    }
+
+
+def _download_name(bioproject, genes) -> str:
+    """Return the file-name stem for the PNG and CSV downloads.
+
+    One gene (violin plot) is named; a heatmap is named by its gene count,
+    so the file name stays short however many genes are selected (the
+    genes are listed in the CSV and the plot itself).
+    """
+    if not bioproject or not genes:
+        return ""
+    if len(genes) == 1:
+        return f"{bioproject}_{genes[0]}"
+    return f"{bioproject}_heatmap_{len(genes)}_genes"
+
+
+def _chosen_tracks(heatmap_tracks):
+    """Return the annotation columns to draw: group, then the ticked tracks.
+
+    None (e.g. before the checklist has rendered) means the default of all.
+    """
+    ticked = ["sex", "age"] if heatmap_tracks is None else heatmap_tracks
+    return ["genotype"] + [c for c in ("sex", "age") if c in ticked]
+
+
+def _update_heatmap(
+    bioproject,
+    genes,
+    selected_groups,
+    selected_sample_types,
+    selected_sexes,
+    selected_age_ranges,
+    show_stats,
+    stable_palette,
+    age_options,
+    tracks=("genotype", "sex", "age"),
+):
+    """Build the heatmap outputs of update_plot for two or more genes."""
+    meta = _download_name(bioproject, genes)
+    if len(genes) > _MAX_HEATMAP_GENES:
+        # Plot nothing rather than silently dropping genes the user chose.
+        return _message_outputs(meta, _too_many_genes_message(genes))
+
+    df = _get_heatmap_data(
+        bioproject, genes, selected_sample_types, selected_sexes, selected_age_ranges
+    )
+    df = df[df["genotype"].isin(selected_groups)]
+    if df.empty:
+        return _message_outputs(
+            meta, "No samples match the current filters for the selected genes."
+        )
+
+    group_order = [g for g in sorted(df["genotype"].unique()) if g in selected_groups]
+    # Age shades follow the age filter's order (youngest first).
+    selected_ages = set(selected_age_ranges)
+    age_order = [
+        opt["label"] for opt in (age_options or []) if opt["value"] in selected_ages
+    ]
+    plotted_genes = [g for g in genes if g in set(df["gene"])]
+    fig = plot_tpm_heatmap_plotly(
+        df,
+        sample_col="run",
+        gene_col="gene",
+        value_col="TPM",
+        annotation_cols=list(tracks),
+        annotation_labels=_HEATMAP_LABELS,
+        annotation_palettes={
+            "genotype": stable_palette,
+            "sex": SEX_PALETTE,
+            "age": ordered_palette(age_order),
+        },
+        split_col="genotype",
+        split_order=group_order,
+        stats_col="genotype" if show_stats else None,
+        title=f"Expression of {len(plotted_genes)} genes by group",
+        dataset_accession=bioproject,
+    )
+    caption = _heatmap_caption(genes, df, group_order, show_stats, tracks)
+    style = {"width": "100%", "height": f"{fig.layout.height}px"}
+    return fig, meta, caption, style, "plot-heatmap"
+
+
+_HEATMAP_LABELS = {"genotype": "Group", "sex": "Sex", "age": "Age"}
+
+
+def _too_many_genes_message(genes) -> str:
+    """Say that the selection is over the heatmap's gene limit."""
+    return (
+        f"{len(genes)} genes are selected, which is more than the"
+        f" {_MAX_HEATMAP_GENES} the heatmap can show. Remove some genes to plot."
+    )
+
+
+def _heatmap_caption(
+    genes, df, group_order, show_stats, tracks=("genotype", "sex", "age")
+):
+    """Describe the heatmap (and its statistics) in plain text.
+
+    This is the screen-reader description of the figure, so it names what
+    each part shows, which genes are blank or missing, and what the stars
+    test, including that the adjustment covers only the genes selected.
+    """
+    plotted = [g for g in genes if g in set(df["gene"])]
+    missing = [g for g in genes if g not in set(plotted)]
+    shown = _shown_tracks(df, tracks)
+    # Tracks the user left ticked but that have no data; unticked tracks are
+    # the user's choice and need no explanation.
+    hidden = [c for c in tracks if c not in shown]
+    n_samples = df["run"].nunique()
+    n_groups = len(group_order)
+    groups = ", ".join(f'"{g}"' for g in group_order)
+    sentences = [
+        f"Heatmap of log\u2082(TPM + 1), scaled per gene to a z-score across"
+        f" samples, for {len(plotted)} genes ({', '.join(plotted)}) in"
+        f" {_plural(n_samples, 'sample')} from {_plural(n_groups, 'group')}:"
+        f" {groups}.",
+        "Samples are split by group and clustered within each group; genes"
+        " are clustered. Colour tracks above the heatmap show each sample's"
+        f" {join_and([_HEATMAP_LABELS[c].lower() for c in shown])}.",
+    ]
+    if len(hidden) == 1:
+        sentences.append(
+            f"{_HEATMAP_LABELS[hidden[0]]} is not shown because it is not"
+            " provided for any of these samples."
+        )
+    elif hidden:
+        sentences.append(
+            f"{join_and([_HEATMAP_LABELS[c] for c in hidden])} are not shown"
+            " because they are not provided for any of these samples."
+        )
+    blank = constant_genes(build_expression_matrix(df, "run", "gene", "TPM"))
+    if blank:
+        sentences.append(
+            "Left blank because their expression does not vary across these"
+            f" samples: {', '.join(blank)}."
+        )
+    if missing:
+        sentences.append(f"No data for: {', '.join(missing)}.")
+    if show_stats:
+        sentences.append(_heatmap_stats_sentence(df, group_order, shown))
+    return " ".join(sentences)
+
+
+def _shown_tracks(df, tracks=("genotype", "sex", "age")):
+    """Return the annotation columns the heatmap draws for these samples.
+
+    Of the chosen ``tracks``, the component leaves out any that is "Not
+    provided" for every sample (group is always kept); the caption follows
+    the same rule.
+    """
+    columns = list(tracks)
+    meta = sample_annotations(df, "run", columns)
+    return informative_annotations(meta, columns, keep=["genotype"])
+
+
+def _heatmap_stats_sentence(df, group_order, shown=("genotype", "sex", "age")):
+    """Summarise which genes differ between groups, and how that was tested."""
+    table = gene_stats(df, "gene", "TPM", "genotype", group_order)
+    tested = table[table["p_value"].notna()]
+    if table["test"].dropna().empty:
+        return "Statistics need 2 or more groups."
+    test = table["test"].dropna().iloc[0]
+    method = (
+        f"{test}, Benjamini-Hochberg adjusted across the"
+        f" {_plural(len(tested), 'gene')} tested here only, not genome-wide"
+    )
+    hits = tested[tested["p_adjusted"] < 0.05].sort_values("p_adjusted")
+    # Only groups are tested; say so, so a star is not read as a sex or age
+    # effect. Name only the other tracks that are shown.
+    others = [_HEATMAP_LABELS[c].lower() for c in shown if c != "genotype"]
+    if not others:
+        scope = "Only groups were tested."
+    elif len(others) == 1:
+        scope = f"Only groups were tested; {others[0]} was not."
+    else:
+        scope = f"Only groups were tested; {join_and(others)} were not."
+    if hits.empty:
+        return (
+            f"No gene differs between groups at adjusted p < 0.05 ({method})."
+            f" {scope}"
+        )
+    listed = "; ".join(
+        f"{gene} (adjusted p = {row['p_adjusted']:.3g})"
+        for gene, row in hits.iterrows()
+    )
+    return f"Stars mark genes that differ between groups ({method}): {listed}. {scope}"
 
 
 def _plot_caption(gene, group_order, df, show_stats):
@@ -2072,7 +2601,7 @@ def _plot_caption(gene, group_order, df, show_stats):
 )
 def update_table(
     bioproject,
-    gene,
+    gene_value,
     selected_groups,
     selected_sample_types,
     selected_sexes,
@@ -2086,6 +2615,8 @@ def update_table(
     caption (no <th> elements) is misidentified as a layout table by axe-core,
     which then flags the caption as a WCAG violation.
     """
+    genes = _as_gene_list(gene_value)
+    gene = genes[0] if genes else None
     if (
         not bioproject
         or not gene
@@ -2095,6 +2626,20 @@ def update_table(
         or not selected_age_ranges
     ):
         return "No data to display. Select a dataset, gene, and groups.", [], [], ""
+
+    show_stats = add_stats == "yes"
+    if len(genes) > _MAX_HEATMAP_GENES:
+        return _too_many_genes_message(genes), [], [], ""
+    if len(genes) > 1:
+        return _update_heatmap_table(
+            bioproject,
+            genes,
+            selected_groups,
+            selected_sample_types,
+            selected_sexes,
+            selected_age_ranges,
+            show_stats,
+        )
 
     df = _get_tpm_data(
         bioproject, gene, selected_sample_types, selected_sexes, selected_age_ranges
@@ -2119,7 +2664,6 @@ def update_table(
     )
 
     group_order = sorted(df["genotype"].unique())
-    show_stats = add_stats == "yes"
     csv_header = _csv_header(gene, bioproject, group_order, df, show_stats)
 
     table = [
@@ -2208,6 +2752,142 @@ def update_table(
     ]
     heading = _table_heading(gene, bioproject, group_order, df, show_stats)
     return "", heading, table, csv_header
+
+
+def _update_heatmap_table(
+    bioproject,
+    genes,
+    selected_groups,
+    selected_sample_types,
+    selected_sexes,
+    selected_age_ranges,
+    show_stats,
+):
+    """Build the table outputs of update_table for two or more genes.
+
+    One row per sample (Sample, Group, Sex, Age, then one TPM column per
+    gene), so the CSV download holds the values behind every heatmap cell.
+    """
+    df = _get_heatmap_data(
+        bioproject, genes, selected_sample_types, selected_sexes, selected_age_ranges
+    )
+    df = df[df["genotype"].isin(selected_groups)]
+    if df.empty:
+        return "No expression data found for the current selection.", [], [], ""
+    group_order = sorted(df["genotype"].unique())
+    plotted = [g for g in genes if g in set(df["gene"])]
+    stats_table = (
+        gene_stats(df, "gene", "TPM", "genotype", group_order) if show_stats else None
+    )
+    heading = _heatmap_table_heading(bioproject, plotted, df, group_order, stats_table)
+    table = _heatmap_table_rows(df, plotted, group_order)
+    csv_header = _heatmap_csv_header(bioproject, plotted, stats_table)
+    return "", heading, table, csv_header
+
+
+def _heatmap_table_rows(df, genes, group_order):
+    """Return the wide table: a header row, then one row per sample.
+
+    Samples are ordered by group, then run accession. A gene with no value
+    for a sample gets an empty cell.
+    """
+    meta = (
+        df[["run", "genotype", "sex", "age"]]
+        .drop_duplicates("run")
+        .assign(_group=lambda d: d["genotype"].map(group_order.index))
+        .sort_values(["_group", "run"])
+    )
+    tpm = df.pivot(index="run", columns="gene", values="TPM")
+    header = ["Sample", "Group", "Sex", "Age"] + [f"{g} TPM" for g in genes]
+    body = []
+    for _, sample in meta.iterrows():
+        sample_tpm = tpm.loc[sample["run"]]
+        values = [
+            "" if pd.isna(sample_tpm.get(g)) else f"{sample_tpm.get(g):.2f}"
+            for g in genes
+        ]
+        cells = [sample["run"], sample["genotype"], sample["sex"], sample["age"]]
+        body.append(html.Tr([html.Td(cell) for cell in cells + values]))
+    return [
+        html.Thead(html.Tr([html.Th(h, scope="col") for h in header])),
+        html.Tbody(body),
+    ]
+
+
+def _heatmap_table_heading(bioproject, genes, df, group_order, stats_table):
+    """Build the table title and subtitle for the multi-gene table.
+
+    Mirrors the heatmap title; with stats on, the subtitle counts the genes
+    that differ between groups after BH adjustment.
+    """
+    n_samples = df["run"].nunique()
+    parts = [
+        f"Dataset {bioproject}",
+        _plural(n_samples, "sample"),
+        _plural(len(group_order), "group"),
+        "TPM per sample",
+    ]
+    if stats_table is not None:
+        parts.append(_heatmap_stats_summary(stats_table))
+    return [
+        html.P(
+            f"Expression of {len(genes)} genes by group",
+            id="table-heading-title",
+            className="table-title",
+        ),
+        html.P(
+            SUBTITLE_SEPARATOR.join(parts),
+            className="table-subtitle",
+            role="status",
+        ),
+    ]
+
+
+def _heatmap_stats_summary(stats_table):
+    """Return e.g. "2 of 9 tested genes differ between groups (adjusted p < 0.05)"."""
+    tests = stats_table["test"].dropna()
+    if tests.empty:
+        return "Statistics need 2 or more groups"
+    tested = stats_table["p_value"].notna().sum()
+    hits = (stats_table["p_adjusted"] < 0.05).sum()
+    return (
+        f"{hits} of {tested} tested genes differ between groups"
+        f" ({tests.iloc[0]} with BH-adjusted p < 0.05)"
+    )
+
+
+def _heatmap_csv_header(bioproject, genes, stats_table):
+    """Return the "#" lines for the top of the multi-gene CSV download.
+
+    A title line; with stats on, a method line and one result line per gene.
+    Commas are removed so each line stays in one spreadsheet cell.
+    """
+    lines = [
+        f"Expression of {len(genes)} genes in dataset {bioproject} as TPM per sample"
+    ]
+    if stats_table is not None:
+        tests = stats_table["test"].dropna()
+        if tests.empty:
+            lines.append(
+                "Statistical test not applicable because 2 or more groups are needed"
+            )
+        else:
+            tested = int(stats_table["p_value"].notna().sum())
+            lines.append(
+                "Group differences per gene (sex and age not tested):"
+                f" {tests.iloc[0]} test with Benjamini-Hochberg adjustment across"
+                f" the {tested} genes tested here only (not genome-wide)"
+            )
+            for gene in genes:
+                row = stats_table.loc[gene]
+                if pd.isna(row["p_value"]):
+                    lines.append(f"{gene}: not tested (no variation across samples)")
+                else:
+                    lines.append(
+                        f"{gene}: p = {row['p_value']:.3g} adjusted p ="
+                        f" {row['p_adjusted']:.3g}"
+                    )
+    return "\n".join("# " + line.replace(",", "") for line in lines)
 
 
 def _stats_sentence(df, group_order):

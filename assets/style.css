@@ -431,7 +431,7 @@ Final Graphic/Table
     height: auto;
   }
 
-  #violin-plot {
+  #expression-plot {
     height: 520px;
   }
 }
@@ -1908,4 +1908,18 @@ textarea.data-chat-input:focus-visible {
     margin-top: 0.5rem;
     font-size: 0.95rem;
     color: #212529;
+}
+
+/* Multi-gene heatmap: the figure sets its own height (it grows with the
+   number of genes), so drop the 16:9 box used for the violin plot. */
+#plot-container.plot-heatmap {
+  aspect-ratio: auto;
+}
+
+/* Gene selection: hide the dropdown's built-in "Select all". It selects
+   only the options loaded in the list (the first 50 search matches), not
+   every gene, so it never means what it says. "Select all" is always the
+   first action button; "Deselect all" and the clear-all x stay. */
+.gene-select-col .dash-dropdown-actions .dash-dropdown-action-button:first-child {
+  display: none;
 }
