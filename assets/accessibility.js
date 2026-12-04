@@ -197,6 +197,15 @@
             ? evt.target.closest("[data-bp]")
             : null;
         if (!btn) { return; }
+        // Show loading overlay immediately when a dataset is selected.
+        var overlay = document.getElementById("plot-loading-overlay");
+        if (overlay) {
+            overlay.style.display = "flex";
+        }
+        var tableOverlay = document.getElementById("table-loading-overlay");
+        if (tableOverlay) {
+            tableOverlay.style.display = "flex";
+        }
         var table = document.getElementById("dataset-table");
         if (!table) { return; }
         table.querySelectorAll("[data-bp]").forEach(function (b) {
@@ -235,19 +244,36 @@
         // using the narrow (400% zoom) layout from plot_reflow.js.
         // The heatmap's height grows with its gene count; export at that
         // height so rows are not squashed, with its legend row centred for
-        // the export width. The violin plot stays 1000x600.
+        // the export width. The violin plot exports at 1600x900 (scale 2)
+        // with its wide data so long x-axis labels are not cut off.
         var heatmap = (plotEl.data || []).some(function (t) {
             return t.type === "heatmap";
         });
         var figure = plotEl;
+        var width = 1000;
+        var height = 600;
+        var scale = 3;
         if (heatmap && typeof window.heatmapExportFigure === "function") {
-            figure = window.heatmapExportFigure(plotEl, 1000);
+            figure = window.heatmapExportFigure(plotEl, width);
+            var exportLayout = figure.layout || plotEl.layout || {};
+            height = exportLayout.height || height;
         } else if (typeof window.violinWideLayout === "function") {
-            figure = { data: plotEl.data, layout: window.violinWideLayout(plotEl) };
+            figure = {
+                data: window.violinWideData
+                    ? window.violinWideData(plotEl)
+                    : plotEl.data,
+                layout: window.violinWideLayout(plotEl)
+            };
+            width = 1600;
+            height = 900;
+            scale = 2;
         }
-        var exportLayout = figure.layout || plotEl.layout || {};
-        var height = heatmap && exportLayout.height ? exportLayout.height : 600;
-        window.Plotly.toImage(figure, { format: "png", width: 1000, height: height, scale: 3 })
+        window.Plotly.toImage(figure, {
+            format: "png",
+            width: width,
+            height: height,
+            scale: scale
+        })
             .then(function (dataUrl) {
                 var a = document.createElement("a");
                 a.download = filename + ".png";

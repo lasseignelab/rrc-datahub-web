@@ -686,16 +686,31 @@ def test_gene_options_empty_until_user_types(monkeypatch):
     """No search lists only kept genes, never the first genes alphabetically."""
     searched = []
     monkeypatch.setattr(
-        analysis, "_search_genes", lambda term: searched.append(term) or ["Pkd1"]
+        analysis,
+        "_search_genes",
+        lambda term, bp: searched.append((term, bp)) or ["Pkd1"],
     )
-    assert analysis.filter_gene_options("", [], "") == []
-    assert analysis.filter_gene_options(None, ["Lcn2"], "") == [
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
+    assert analysis.filter_gene_options("", "PRJNA1", [], "") == []
+    assert analysis.filter_gene_options(None, "PRJNA1", ["Lcn2"], "") == [
         {"label": "Lcn2", "value": "Lcn2"}
     ]
     assert searched == []
-    options = analysis.filter_gene_options("Pkd", ["Lcn2"], "")
+    options = analysis.filter_gene_options("Pkd", "PRJNA1", ["Lcn2"], "")
     assert [o["value"] for o in options] == ["Lcn2", "Pkd1"]
-    assert searched == ["Pkd"]
+    assert searched == [("Pkd", "PRJNA1")]
+
+
+def test_gene_options_drop_genes_not_in_dataset(monkeypatch):
+    """Selected genes without data in the dataset are not kept as options."""
+    monkeypatch.setattr(analysis, "_search_genes", lambda term, bp: [])
+    monkeypatch.setattr(
+        analysis,
+        "_genes_in_dataset",
+        lambda genes, bp: [g for g in genes if g == "Pkd1"],
+    )
+    options = analysis.filter_gene_options(None, "PRJNA1", ["PKD1", "Pkd1"], "")
+    assert [o["value"] for o in options] == ["Pkd1"]
 
 
 def _stub_selector_queries(monkeypatch):
@@ -704,6 +719,7 @@ def _stub_selector_queries(monkeypatch):
     monkeypatch.setattr(analysis, "_get_sample_types_for_dataset", lambda bp: [])
     monkeypatch.setattr(analysis, "_get_sexes_for_dataset", lambda bp: [])
     monkeypatch.setattr(analysis, "_get_age_ranges_for_dataset", lambda bp: [])
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
 
 
 def test_no_default_gene_without_url(monkeypatch):
@@ -720,3 +736,15 @@ def test_url_genes_still_preselected(monkeypatch):
     monkeypatch.setattr(analysis, "_resolve_url_genes", lambda url: ["Pkd1", "Pkd2"])
     genes = analysis.update_selectors("PRJNA1", [], "?gene=Pkd1,Pkd2", False)[0]
     assert genes == ["Pkd1", "Pkd2"]
+
+
+def test_selected_genes_not_in_new_dataset_are_dropped(monkeypatch):
+    """Switching dataset keeps only the selected genes that dataset has."""
+    _stub_selector_queries(monkeypatch)
+    monkeypatch.setattr(
+        analysis,
+        "_genes_in_dataset",
+        lambda genes, bp: [g for g in genes if g != "PKD1"],
+    )
+    genes = analysis.update_selectors("PRJNA1", ["PKD1", "Pkd2"], "", True)[0]
+    assert genes == ["Pkd2"]
