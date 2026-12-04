@@ -17,6 +17,10 @@
       "screenCapture": "pa11y-reports/analysis.png"
     },
     {
+      "url": "http://localhost:8050/downloads",
+      "screenCapture": "pa11y-reports/downloads.png"
+    },
+    {
       "url": "http://localhost:8050/about",
       "screenCapture": "pa11y-reports/about.png"
     }

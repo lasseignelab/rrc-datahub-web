@@ -6,6 +6,10 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-04
 
+### pa11y checks the Downloads page (branch `feature/move-dataset-table-to-library`)
+- `.pa11yci`: added `http://localhost:8050/downloads` (screenshot `pa11y-reports/downloads.png`), so CI checks all four navbar pages. It had been checked by hand only.
+- (Agent: Claude Opus 5.5)
+
 ### Merge `develop` (multi-gene heatmap) into the Analysis/Downloads rename (branch `feature/move-dataset-table-to-library`)
 - Conflicts resolved in `pages/analysis.py` (header comment and gene-options docstring), `assets/plot_reflow.js` (header comment), `content/about/user-guide.md` (multi-gene sentence now links to [Analysis](/analysis)) and this changelog (both sides kept).
 - Develop's new code still used the old names, now renamed: `tests/test_analysis.py` (`charts.` module references → `analysis.`; three lines rewrapped to stay under 88 characters), `components/tpm_heatmap_plotly.py` and `assets/accessibility.js` comments ("Charts page" / `pages/charts.py` → Analysis page / `pages/analysis.py`), and a `pages/analysis.py` docstring ("charts URL" → "Analysis URL").
