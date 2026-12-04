@@ -81,6 +81,11 @@ Custom Components
     box-shadow: 0 2px 6px rgba(37, 89, 89, 0.10);
 }
 
+/* Missing-value information */
+#missing-values-note {
+    margin-bottom: 1.25rem;
+}
+
 .section-info-button {
     display: inline-flex;
     align-items: center;
@@ -161,6 +166,8 @@ Custom Components
 /* Secondary dark gray button */
 .btn-gray {
     background-color: var(--dark-gray);
+    padding: 0.65rem 1.25rem !important;
+    font-size: 1rem !important;
     border-color: var(--dark-gray);
     color: #FFFFFF;
     transition: background-color 0.2s ease,
@@ -200,6 +207,112 @@ Custom Components
     font-size: 1.05rem;
     margin-bottom: 0;
     line-height: 1.6;
+}
+
+/* Collapsible section information icon */
+
+.collapsible-section {
+    position: relative;
+    overflow: hidden;
+}
+
+/* Header */
+.collapsible-section-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.10rem;
+
+    width: 100%;
+    padding: 0.65rem 0.5rem;
+    margin: 0;
+
+    background: #ffffff;
+    color: var(--bs-body-color);
+
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    box-sizing: border-box;
+
+    transition: background-color 0.2s ease;
+}
+
+/* Remove default browser arrow */
+.collapsible-section-summary::-webkit-details-marker {
+    display: none;
+}
+
+.collapsible-section-summary::marker {
+    content: "";
+}
+
+/* Heading text */
+.collapsible-section-title {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--bs-body-color);
+}
+
+/* Information icon beside title */
+.collapsible-section-info {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 2px;
+    border: none;
+    background: transparent;
+
+    color: var(--bs-secondary-color);
+    font-size: 1.3rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* Chevron on the far right */
+.collapsible-section-summary::after {
+    content: "";
+    flex-shrink: 0;
+
+    width: 10px;
+    height: 10px;
+    margin-left: auto;
+
+    border-right: 2px solid #64748b;
+    border-bottom: 2px solid #64748b;
+
+    transform: rotate(45deg);
+    transition: transform 0.2s ease;
+}
+
+/* Chevron points upward when expanded */
+.collapsible-section[open]
+.collapsible-section-summary::after {
+    transform: rotate(225deg);
+}
+
+/* Hover */
+.collapsible-section-summary:hover {
+    background: #f8faf9;
+}
+
+.collapsible-section-info:hover {
+    color: var(--bs-primary);
+}
+
+
+/* Keyboard focus */
+.collapsible-section-summary:focus-visible,
+.collapsible-section-info:focus-visible {
+    outline: 3px solid var(--bs-primary);
+    outline-offset: -3px;
+    border-radius: 4px;
+}
+
+/* Section content */
+.collapsible-section-content {
+    padding: 1.5rem 1.75rem;
 }
 
 
@@ -458,7 +571,7 @@ flex-wrap: wrap;
 }
 
 .brand-wordmark {
-font-family: 'Space Grotesk', sans-serif;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 font-weight: 700;
 font-size: 1.25rem;
 color: var(--teal-deep);
@@ -734,7 +847,6 @@ Home page
     margin: 0;
 }
 
-
 /* ---- Hero ---- */
 
 .hero-section {
@@ -790,13 +902,6 @@ Home page
 
   pointer-events: none;
 }
-
-
-
-
-
-
-
 
 /* Platform Overview — full-width white section */
 .about-card {
@@ -1026,20 +1131,222 @@ color:#000000;
 }
 
 /* ==========================================================================
-library page
+Downloads page
 ========================================================================== */
-/* Dataset Library page header spacing */
-.library-header-wrapper {
+/* Downloads page header spacing */
+.downloads-header-wrapper {
     margin: 1.5rem 2rem 1.5rem;
+}
+
+/* Lines the content up with the page header above it. */
+.downloads-content {
+    padding: 0 2rem;
+}
+
+/* ---- Datasets table (content/downloads/datasets.md) ---- */
+
+.downloads-markdown {
+    line-height: 1.65;
+}
+
+.downloads-markdown p:last-child {
+    margin-bottom: 0;
+}
+
+.downloads-markdown table {
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+}
+
+.downloads-markdown th,
+.downloads-markdown td {
+    border: 1px solid #ccc;
+    padding: 6px 10px;
+    text-align: left;
+}
+
+.downloads-markdown th {
+    background-color: #f0f0f0;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.downloads-markdown td:first-child a {
+    font-family: "IBM Plex Mono", var(--bs-font-monospace);
+    font-size: 0.9em;
+}
+
+.downloads-markdown td:last-child {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.downloads-markdown tbody tr:nth-child(even) {
+    background-color: #F7F9F8;
+}
+
+@media (max-width: 576px) {
+    .downloads-content {
+        padding: 0 1rem;
+    }
 }
 
 
 
 /* ==========================================================================
-Charts page
+Analysis page
 ========================================================================== */
+#plot-container {
+    position: relative;
+}
 
+.plot-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(2px);
+}
 
+#plot-container,
+#table-container {
+    position: relative;
+}
+
+#table-container > #table-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(2px);
+}
+
+.loading-message {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--text-color, #333333);
+}
+
+/* Main group outline */
+.dataset-filter-card .filter-group {
+    height: 100%;
+    background: #ffffff;
+    border: 1px solid #D9E1E7 !important;
+    border-radius: 10px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+/* Gray section title */
+.dataset-filter-card .filter-group-header {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    padding: 0.65rem 1rem !important;
+
+    background: #E9ECEF !important;
+    color: #212529 !important;
+
+    font-size: 1.15rem;
+    font-weight: 600 !important;
+    line-height: 1.3;
+
+    border-bottom: 1px solid #D9E1E7;
+    margin: 0;
+}
+
+/* White content area */
+.dataset-filter-card .filter-group-body {
+    background: #ffffff;
+    padding: 1rem !important;
+    box-sizing: border-box;
+}
+
+/* Spacing between grouped sections */
+.dataset-filter-card .filter-group-row {
+    margin-bottom: 1.25rem;
+}
+
+.dataset-filter-card .filter-group-row:last-child {
+    margin-bottom: 0;
+}
+
+/* Vertical dividers between paired filters */
+.dataset-filter-card .filter-field-divider {
+    border-left: 1px solid #D9E1E7 !important;
+    padding-left: 1.25rem !important;
+}
+
+/* Visible Minimum / Maximum labels above the age range boxes. */
+.age-bound-label {
+    font-size: 0.85rem;
+    margin-bottom: 2px;
+}
+
+/* Age unit label alignment */
+.filter-group-body label.text-nowrap {
+    display: inline-block;
+    margin-bottom: 0;
+}
+
+/*Styling around plot parameters dropdowns */
+.plot-parameters-card {
+    padding: 1.5rem 1.75rem;
+}
+
+.plot-parameters-card .filter-group {
+    height: 100%;
+    width: 100%;
+    background: #fff;
+    border: 1px solid #D9E1E7;
+    border-radius: 10px;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.plot-parameters-card .filter-group-header {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 5px 16px !important;
+    margin: 0;
+
+    background: #E9ECEF;
+    color: #212529;
+    font-size: 1.1rem;
+    font-weight: 600;
+    line-height: 1.2;
+
+    border-bottom: 1px solid #D9E1E7;
+}
+
+.plot-parameters-card #stat-test-help {
+    margin-top: 4px !important;
+    line-height: 1.25;
+}
+.plot-parameters-card .filter-group-body {
+    background: #fff;
+    padding: 16px 16px 5px !important;
+    min-height: 88px !important;
+    box-sizing: border-box;
+}
+
+.plot-parameters-card .filter-group-row {
+    margin-bottom: 20px;
+}
+
+.plot-parameters-card .filter-group-row:last-child {
+    margin-bottom: 0;
+}
 
 /* ==========================================================================
 About page
@@ -1176,22 +1483,6 @@ border-radius: 0 6px 6px 0;
 
 .about-callout ul {
 margin-bottom: 0;
-}
-
-/* ---- Datasets table ---- */
-
-#datasets ~ .about-markdown td:first-child a {
-font-family: "IBM Plex Mono", var(--bs-font-monospace);
-font-size: 0.9em;
-}
-
-#datasets ~ .about-markdown td:last-child {
-text-align: center;
-font-variant-numeric: tabular-nums;
-}
-
-#datasets ~ .about-markdown tbody tr:nth-child(even) {
-background-color: #F7F9F8;
 }
 
 /* ---- Glossary (FAQ): term column beside definition ---- */
@@ -1385,6 +1676,11 @@ Responsive
         margin-left: 0;
         transform: none;
     }
+
+    .dataset-filter-card .filter-group,
+    .plot-parameters-card .filter-group {
+        height: 100%;
+    }
 }
 
 /* ---- Tablet footer ---- */
@@ -1451,59 +1747,88 @@ Responsive
         margin-left: 0;
     }
 
-}
-
-
-/* -----Small phones---- */
-  @media screen and (max-width: 600px) {
-
-    /*---- Custom Content--- */
-    .tooltip-inner {
-      width: 220px;
-      max-width: calc(100vw - 30px);
+    .filter-field-divider {
+        border-left: none;
+        border-top: 1px solid #D9E1E7;
+        padding-left: calc(var(--bs-gutter-x) * 0.5);
+        padding-top: 1rem;
+        margin-top: 0.5rem;
     }
 
-   /* ----Navbar----- */
+    .dataset-filter-card .filter-group-row,
+    .plot-parameters-card .filter-group-row {
+        margin-bottom: 1rem;
+    }
+
+    .dataset-filter-card .filter-field-divider {
+        position: relative;
+        border-left: none !important;
+        padding-left: 12px !important;
+        padding-top: 1rem;
+        margin-top: 0.5rem;
+    }
+
+    .dataset-filter-card .filter-field-divider::before {
+        content: "";
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 0;
+        width: auto;
+        height: 0;
+        border-left: none;
+        border-top: 1px solid #D9E1E7;
+        transform: none;
+    }
+
+
+}
+
+/* ==========================================================
+   SMALL PHONES (600px and below)
+   ========================================================== */
+
+@media screen and (max-width: 600px) {
+
+    /* ------------------------------------------------------
+       TOOLTIP
+       ------------------------------------------------------ */
+
+    .tooltip-inner {
+        width: 220px;
+        max-width: calc(100vw - 30px);
+    }
+
+
+    /* ------------------------------------------------------
+       NAVBAR
+       ------------------------------------------------------ */
+
     .site-nav {
-      justify-content: flex-start;
-      gap: 14px;
-      min-height: 60px;
-      padding: 0 4%;
+        justify-content: flex-start;
+        gap: 14px;
+        min-height: 60px;
+        padding: 0 4%;
     }
 
     .mobile-menu {
-      display: block;
-      flex-shrink: 0;
+        display: block;
+        flex-shrink: 0;
     }
 
     .desktop-nav-links {
-      display: none;
+        display: none;
     }
 
     .site-brand {
-      font-size: 1.35rem;
+        font-size: 1.35rem;
     }
 
 
-  /* ----Overall Home page -----*/
-    .info-panel {
-    flex-direction: column;
-    align-items: flex-start;
-    }
+    /* ------------------------------------------------------
+       ABOUT SECTION
+       ------------------------------------------------------ */
 
-    .about-card {
-        padding: 1.5rem 1rem;
-    }
-
-    .about-section {
-        padding: 24px 1rem 30px;
-    }
-
-    .meta-col {
-    text-align: left;
-    }
-
-    /*--- About Section ---*/
     .about-card {
         padding: 2rem 1.25rem;
     }
@@ -1519,6 +1844,7 @@ Responsive
     .about-section {
         width: 100%;
         min-width: 0;
+        padding: 24px 1rem 30px;
     }
 
     .about-title {
@@ -1531,7 +1857,7 @@ Responsive
         line-height: 1.6;
     }
 
-    /* Change the divider from vertical to horizontal */
+    /* Vertical divider becomes horizontal */
     .about-divider {
         width: 100%;
         height: 1px;
@@ -1539,7 +1865,7 @@ Responsive
         background: #D8DEE8;
     }
 
-    /* Feature rows use the full width */
+    /* Feature list */
     .about-features {
         width: 100%;
         padding-left: 0;
@@ -1568,104 +1894,189 @@ Responsive
     }
 
 
+    /* ------------------------------------------------------
+       DATASET FILTER & EDIT PLOT PARAMETERS
+       ------------------------------------------------------ */
+
+    /* Outer containers */
+    .dataset-filter-card,
+    .plot-parameters-card {
+        padding: 1rem !important;
+    }
+
+    /* Spacing between filter groups */
+    .dataset-filter-card .filter-group-row,
+    .plot-parameters-card .filter-group-row {
+        margin-bottom: 0.85rem;
+    }
+
+    /* Group headers */
+    .dataset-filter-card .filter-group-header,
+    .plot-parameters-card .filter-group-header {
+        min-height: 36px;
+        padding: 6px 12px !important;
+        font-size: 1rem !important;
+    }
+
+    /* Group content */
+    .dataset-filter-card .filter-group-body,
+    .plot-parameters-card .filter-group-body {
+        padding: 12px !important;
+    }
+
+    /* Plot parameter cards */
+    .plot-parameters-card .filter-group-body {
+        min-height: 0 !important;
+    }
+
+    /* Filter labels */
+    .filter-group-body label {
+        font-size: 0.95rem;
+    }
+
+    /* Checkboxes */
+    .filter-group-body .form-check {
+        margin-top: 0.5rem;
+    }
+
+    .filter-group-body .form-check-label {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* Remove vertical dividers when fields stack */
+    .dataset-filter-card .filter-field-divider {
+        position: relative;
+        border-left: none !important;
+        border-top: 1px solid #D9E1E7 !important;
+        padding-left: 12px !important;
+        padding-top: 1rem;
+        margin-top: 0.5rem;
+    }
+
+    /* Disable desktop divider pseudo-element */
+    .dataset-filter-card .filter-field-divider::before {
+        display: none !important;
+    }
+
+    /* Age controls */
+    .age-range-controls {
+        flex-wrap: wrap;
+    }
 
 
-  /* -----Footer------ */
-  .info-panel {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 28px;
-      width: 100%;
-      padding: 28px 20px;
-      box-sizing: border-box;
-      text-align: center;
-  }
+    /* ------------------------------------------------------
+       FOOTER
+       ------------------------------------------------------ */
 
-  /* Contact section */
-  .info-panel .contact-col {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      width: 100%;
-      padding: 0 0 20px;
-      margin: 0;
-      border: none;
-      border-bottom: 1px solid #D8E2E2;
-      text-align: center;
-      box-sizing: border-box;
-  }
+    .info-panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        width: 100%;
+        padding: 28px 20px;
+        box-sizing: border-box;
+        text-align: center;
+    }
 
-  .info-panel .contact-col p {
-      width: 100%;
-      text-align: center;
-      overflow-wrap: anywhere;
-  }
+    /* Contact information */
+    .info-panel .contact-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        padding: 0 0 20px;
+        margin: 0;
+        border: none;
+        border-bottom: 1px solid #D8E2E2;
+        text-align: center;
+        box-sizing: border-box;
+    }
 
-  /* Logo container */
-  .info-panel .footer-logos {
-      display: flex;
-      flex-direction: column;
-      flex-wrap: nowrap;
-      align-items: center;
-      justify-content: center;
-      gap: 32px;
-      width: 100%;
-      padding: 12px 0;
-      margin: 0;
-      border: none;
-      box-sizing: border-box;
-  }
+    .info-panel .contact-col p {
+        width: 100%;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
 
-  /* Links around the logos */
-  .info-panel .footer-logos .logo-link {
-      flex: 0 0 auto;
-      max-width: 90%;
-  }
+    /* Footer logos */
+    .info-panel .footer-logos {
+        display: flex;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: center;
+        gap: 32px;
+        width: 100%;
+        padding: 12px 0;
+        margin: 0;
+        border: none;
+        box-sizing: border-box;
+    }
 
-  /* UAB and PKD RRC logos */
-  .info-panel .footer-logos img:not(.logo-lab) {
-      display: block;
-      flex: 0 0 auto;
-      width: auto !important;
-      height: 90px !important;
-      max-width: 100% !important;
-      margin: 0 auto;
-      object-fit: contain;
-  }
+    .info-panel .footer-logos .logo-link {
+        flex: 0 0 auto;
+        max-width: 90%;
+    }
 
-  /* Larger Lasseigne Lab logo */
-  .info-panel .footer-logos img.logo-lab {
-      display: block;
-      flex: 0 0 auto;
-      width: 120px !important;
-      height: 120px !important;
-      max-width: none !important;
-      margin: 0 auto;
-      object-fit: contain !important;
-  }
+    /* UAB and PKD RRC logos */
+    .info-panel .footer-logos img:not(.logo-lab) {
+        display: block;
+        flex: 0 0 auto;
+        width: auto !important;
+        height: 90px !important;
+        max-width: 100% !important;
+        margin: 0 auto;
+        object-fit: contain;
+    }
 
-  /* Version section */
-  .info-panel .meta-col {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      padding: 20px 0 0;
-      margin: 0;
-      border: none;
-      border-top: 1px solid #D8E2E2;
-      text-align: center;
-      box-sizing: border-box;
-  }
+    /* Lasseigne Lab logo */
+    .info-panel .footer-logos img.logo-lab {
+        display: block;
+        flex: 0 0 auto;
+        width: 120px !important;
+        height: 120px !important;
+        max-width: none !important;
+        margin: 0 auto;
+        object-fit: contain !important;
+    }
 
-  .info-panel .meta-col p {
-      width: 100%;
-      text-align: center;
-      overflow-wrap: anywhere;
-  }
+    /* Version information */
+    .info-panel .meta-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 20px 0 0;
+        margin: 0;
+        border: none;
+        border-top: 1px solid #D8E2E2;
+        text-align: center;
+        box-sizing: border-box;
+    }
+
+    .info-panel .meta-col p {
+        width: 100%;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 600px) {
+    .collapsible-section-summary {
+        padding: 0.9rem 1rem;
+    }
+
+    .collapsible-section-title {
+        font-size: 1.2rem;
+    }
+
+    .collapsible-section-content {
+        padding: 1rem;
+    }
+}
 
 }
 
@@ -1865,7 +2276,7 @@ textarea.data-chat-input:focus-visible {
   }
 }
 
-/* Text description under the Charts violin plot (also announced via
+/* Text description under the Analysis violin plot (also announced via
    role="status" on its inner span). */
 .plot-caption {
     margin-top: 0.5rem;
@@ -1876,6 +2287,13 @@ textarea.data-chat-input:focus-visible {
 /* Multi-gene heatmap: the figure sets its own height (it grows with the
    number of genes), so drop the 16:9 box used for the violin plot. */
 #plot-container.plot-heatmap {
+  aspect-ratio: auto;
+}
+
+/* Violin plot with many groups on a narrow screen: plot_reflow.js sets the
+   graph's height to fit the wrapped or upright group labels, so drop the
+   16:9 box. */
+#plot-container.plot-tall {
   aspect-ratio: auto;
 }
 

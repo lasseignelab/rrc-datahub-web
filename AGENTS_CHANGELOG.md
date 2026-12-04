@@ -6,12 +6,64 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-04
 
+### Merge `develop` (Analysis/Downloads rename, dataset-based gene filtering) into the gene-list paste (branch `feature/allow-pasting-multiple-genes`)
+- Conflicts resolved in `pages/analysis.py`, `tests/test_analysis.py` and this changelog. Develop rebuilt the plot controls (`create_plot_selection_row`), so the paste help text and the `gene-paste-status` line were moved into the new layout.
+- Develop's gene search lists only genes with data in the selected dataset (`bioproject`). `update_gene_search`, `filter_gene_options` and `add_pasted_genes` now take `bioproject`; pasted genes are also passed through `_genes_in_dataset`, because a gene outside the dataset would not be among the dropdown options and Dash 4 would drop it. Such genes are reported as "Not found in this dataset". The callback also reruns when the dataset changes (develop's `dataset-selected` input).
+- Tests: the paste tests use the `analysis` module and the new signatures; new test that a pasted gene outside the dataset is reported and not added.
+- (Agent: Claude Opus 5.5)
+
 ### Paste a gene list into Gene selection (Claude Opus 5.5)
-- `pages/charts.py`: The gene search box now has one callback, `update_gene_search` (on `gene-select` `search_value`), which returns options, value, search text and paste status together, using the helpers `add_pasted_genes` and `filter_gene_options`. Value and options must arrive in the same response: Dash 4's dropdown drops selected values that are not among its options, so pasted genes sent by a separate callback were removed again (only genes already in the options survived). In `add_pasted_genes`, when the search text contains commas, semicolons or whitespace, it is split (`_split_gene_list`), matched case-insensitively and exactly against the gene table (`_resolve_gene_names`, factored out of `_resolve_url_genes`), and matching genes are appended to the selection in database spelling; the search box is cleared. Names with no match are reported, followed by "Separate gene names with spaces, commas or line breaks." (`_SEPARATOR_HINT`; run-together names such as "AppApoe" are deliberately not split, since all-capital human symbols give no boundary), in a new `role="status"` line (`gene-paste-status`) under the help text. A list with no match keeps its text; a single partial name followed by a space (ordinary typing) is left alone. `filter_gene_options` skips the prefix query for list text. Output `gene-select.value` uses `allow_duplicate=True` (also set by `update_selectors`) with `prevent_initial_call="initial_duplicate"`. Checked in the browser: pasting 6 genes plus one bad name selects all 6 and reports the bad name. Help text mentions pasting.
+- `pages/analysis.py`: The gene search box now has one callback, `update_gene_search` (on `gene-select` `search_value`), which returns options, value, search text and paste status together, using the helpers `add_pasted_genes` and `filter_gene_options`. Value and options must arrive in the same response: Dash 4's dropdown drops selected values that are not among its options, so pasted genes sent by a separate callback were removed again (only genes already in the options survived). In `add_pasted_genes`, when the search text contains commas, semicolons or whitespace, it is split (`_split_gene_list`), matched case-insensitively and exactly against the gene table (`_resolve_gene_names`, factored out of `_resolve_url_genes`), and matching genes are appended to the selection in database spelling; the search box is cleared. Names with no match are reported, followed by "Separate gene names with spaces, commas or line breaks." (`_SEPARATOR_HINT`; run-together names such as "AppApoe" are deliberately not split, since all-capital human symbols give no boundary), in a new `role="status"` line (`gene-paste-status`) under the help text. A list with no match keeps its text; a single partial name followed by a space (ordinary typing) is left alone. `filter_gene_options` skips the prefix query for list text. Output `gene-select.value` uses `allow_duplicate=True` (also set by `update_selectors`) with `prevent_initial_call="initial_duplicate"`. Checked in the browser: pasting 6 genes plus one bad name selects all 6 and reports the bad name. Help text mentions pasting.
 - `assets/gene_paste.js` (new): the dropdown's search box is a one-line input, and browsers delete line breaks on paste, so a one-gene-per-line list (e.g. Apoe / App copied from a spreadsheet) arrived as "ApoeApp". A capturing `paste` listener on `.dash-dropdown-search`, active only while `#gene-select` is open (`aria-expanded`), replaces line breaks with spaces and inserts the text with `execCommand("insertText")` so React sees an input event. Checked in the browser: pasting five genes one per line selects all five. Help text and user guide now say line breaks work.
-- `tests/test_charts.py`: tests for splitting, adding, not-found reporting, no-match, ordinary typing, and skipping the search query.
+- `tests/test_analysis.py`: tests for splitting, adding, not-found reporting, no-match, ordinary typing, and skipping the search query.
 - `content/about/user-guide.md`: Step 3 explains pasting a list.
 
+### pa11y checks the Downloads page (branch `feature/move-dataset-table-to-library`)
+- `.pa11yci`: added `http://localhost:8050/downloads` (screenshot `pa11y-reports/downloads.png`), so CI checks all four navbar pages. It had been checked by hand only.
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (multi-gene heatmap) into the Analysis/Downloads rename (branch `feature/move-dataset-table-to-library`)
+- Conflicts resolved in `pages/analysis.py` (header comment and gene-options docstring), `assets/plot_reflow.js` (header comment), `content/about/user-guide.md` (multi-gene sentence now links to [Analysis](/analysis)) and this changelog (both sides kept).
+- Develop's new code still used the old names, now renamed: `tests/test_analysis.py` (`charts.` module references → `analysis.`; three lines rewrapped to stay under 88 characters), `components/tpm_heatmap_plotly.py` and `assets/accessibility.js` comments ("Charts page" / `pages/charts.py` → Analysis page / `pages/analysis.py`), and a `pages/analysis.py` docstring ("charts URL" → "Analysis URL").
+- Verified: pytest 198 passed; pa11y 0 errors on /, /analysis, /downloads and /about; MegaLinter clean apart from the existing black/isort notes on `components/footer.py` and `pages/analysis.py`.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-03
+
+### File and code names follow the Analysis and Downloads page names (branch `feature/move-dataset-table-to-library`)
+- Files renamed with `git mv`: `pages/charts.py` → `pages/analysis.py`, `pages/library.py` → `pages/downloads.py`, `content/library/` → `content/downloads/`, `tests/test_charts.py` → `tests/test_analysis.py`, `tests/test_library.py` → `tests/test_downloads.py`.
+- Data chat link tool: `chart_link` → `analysis_link`, `build_chart_link()` → `build_analysis_link()`, `_chart_link()` → `_analysis_link()` (`components/chat_assistant.py`, its system prompt and tool list, and the tests).
+- CSS classes and ids: `.library-*` → `.downloads-*` (`downloads-header-wrapper`, `downloads-content`, `downloads-markdown`, `downloads-datasets`, `downloads-datasets-table`, `downloads-page`), `library-datasets-heading` → `downloads-datasets-heading`, and the Analysis page wrapper `charts-page` → `analysis-page`.
+- Comments and docstrings that named the Charts or Library page now say Analysis or Downloads (`pages/analysis.py`, `pages/downloads.py`, `components/data_chat.py`, `components/tpm_violin_plot_plotly.py`, `assets/plot_reflow.js`, `assets/style.css` section headings, `assets/hexcode.txt`, test docstrings and test names).
+- `AGENTS.md`: the test-naming example is now `pages/analysis.py` → `tests/test_analysis.py`, and the project layout lists `content/downloads/`.
+- Left alone: the `library_layout` sample field (sequencing library type, unrelated), generic "Plotly charts" wording, and the Downloads page H1 ("Dataset Library"). (Agent: Claude Opus 5.5)
+
+### Home-page chat disclaimer wording (branch `feature/move-dataset-table-to-library`)
+- `components/data_chat.py`: the disclaimer under the chat now ends "Check important results with further analysis." instead of "Check important results in the plots.", and says "generated by AI" without "(OpenAI)". (Agent: Claude Opus 5.5)
+- `content/about/limitations.md` and `content/about/user-guide.md`: the same wording on the About page ("with further analysis"; "(OpenAI)" removed from limitations.md). (Agent: Claude Opus 5.5)
+
+### Downloads page description no longer mentions filters or search (branch `feature/move-dataset-table-to-library`)
+- `pages/library.py`: removed "Use the filters or search bar to find datasets based on organism, variant, sample type, and more." from the page header description, since filters and search are future functionality. It now reads "Browse and explore all available PKD research datasets." `tests/test_library.py` checks the description. (Agent: Claude Opus 5.5)
+
+### Charts → Analysis (`/analysis`) and Library → Downloads (`/downloads`); Analysis now first (branch `feature/move-dataset-table-to-library`)
+- `components/navbar.py`: tabs are now Home, Analysis, Downloads, About (desktop and mobile menus).
+- Web addresses changed to match: `pages/charts.py` registers `/analysis` (name and title "Analysis | PKD RRC DataHub") and `pages/library.py` registers `/downloads` ("Downloads | PKD RRC DataHub"). The old `/charts` and `/library` addresses now show the 404 page; the site is new, so breaking bookmarks was accepted. Module and file names (`pages/charts.py`, `pages/library.py`, `content/library/`) and page H1s ("Gene Expression Explorer", "Dataset Library") are unchanged.
+- Every in-app reference uses the new addresses and names: the data chat's `build_chart_link()` now returns `/analysis?...`, and its system prompt and `chart_link` tool description say "Analysis page (/analysis)" (the model repeats the page name to users); `content/about/user-guide.md`, `missing-values.md`, `faq.md` (Charts → Analysis) and `datasets.md` (Dataset Library → Downloads); `.pa11yci` checks `/analysis` (screenshot `analysis.png`). Chat conversations saved in a browser tab before this change keep their old `/charts` links.
+- Tests: new `tests/test_navbar.py` (tab order, names and addresses in both menus, and the two browser titles); `test_app.py`, `test_library.py`, `test_about.py`, `test_charts.py` and `test_chat_assistant.py` use the new addresses. (Agent: Claude Opus 5.5)
+
+### Dataset table moves from the About page to the Library page (branch `feature/move-dataset-table-to-library`)
+- `content/library/datasets.md` (new): the dataset table and its note on the "Underlying variant" and "Not provided" values, moved unchanged from `content/about/datasets.md`.
+- `content/about/datasets.md`: keeps the release summary and the "please also cite the original study" note, and now links to the [Dataset Library](/library) for the full list.
+- `pages/library.py`: renders a "Datasets" section card (H2) under the page header, with a summary line built from `config` (`VERSION`, `DATASET_COUNT`, `SAMPLE_COUNT`) and the table in a focusable, labelled `.table-scroll` region (`role="region"`, "Dataset table, scrolls horizontally"), so it scrolls inside its own box on phones and at 400% zoom (WCAG 1.4.10). Added a page title ("Dataset Library | PKD RRC DataHub"), a file header comment, and docstrings. Removed unused copies of `VERSION`/`UPDATED`/`GITHUB_URL`/`logo()` left over from the home page; the local `VERSION = "0.1"` was out of date and would have shadowed `config.VERSION`.
+- `assets/style.css`: the dataset-table rules (monospace accession links, centred sample counts, striped rows) move from `#datasets ~ .about-markdown` to `.library-markdown`, which also gets the base table borders and header shading. `.library-content` aligns the content with the page header.
+- Tests: new `tests/test_library.py` (one H1 then the H2, one table row per dataset in `config.DATASET_COUNT`, no markdown headings, focusable labelled scroll region, and a browser check that the table renders); `tests/test_about.py` checks the About section no longer has the table and links to `/library`.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-02
 
 ### Plot message wraps at 400% zoom
 - `pages/charts.py`: `_message_figure` names its annotation "plot-message".
