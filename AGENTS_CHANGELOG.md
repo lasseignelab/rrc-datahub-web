@@ -4,6 +4,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-07
+
+### Gene selection: Enter adds an exact name; genes are added only on paste or Enter (Claude Opus 5.5, branch `feature/allow-pasting-multiple-genes`)
+Addresses PR review comments.
+- Enter: Dash 4's own Enter handler toggled the first option shown, so it could deselect an already-selected gene listed first (e.g. Pkd1l1 while typing "Pkd1"), pick a partial match, or do nothing before the server's matches arrived. `assets/gene_paste.js` now blocks it (capturing `keyup` listener at `document`, so React's listener never sees Enter in the gene search box) and sends the box text to a new `dcc.Store` `gene-text-submit` (`{"text", "source": "enter", "n"}`) via `dash_clientside.set_props`. The server adds only exact names (case-insensitive) in the selected dataset; a gene already selected stays selected ("Pkd1 is already selected."); a partial name adds nothing and is reported as unknown.
+- Typing no longer adds genes: typing a name followed by a space or comma used to add it and clear the box, because the server could not tell typing from pasting. Pastes now also go through `gene-text-submit` (`"source": "paste"`; the paste itself is cancelled and the text around the cursor is included), and `gene_search_update` adds genes only when that store triggers. Typed text with separators is only a search. A single pasted name that is no gene is put in the box as a search, without a report; when nothing is added the text stays in the box.
+- `pages/analysis.py`: `update_gene_search` gains the `gene-text-submit` input and delegates to `gene_search_update(trigger, ...)` (testable without a callback context); `add_pasted_genes(text, bioproject, current_genes, source)` no longer checks for separators. Help text: "Type a gene name and press Enter or pick it from the list, or paste a list...".
+- Removed `_SEPARATOR_HINT` ("Separate gene names with spaces, commas or line breaks." after unknown names): reviewer found it redundant with the help text; run-together names such as "AppApoe" are visible in the unknown list.
+- `tests/test_analysis.py`: tests for typing never adding genes, Enter on an exact name, on a partial name, on a selected gene, and a single pasted non-gene; hint removed from expected messages.
+- `content/about/user-guide.md`: Step 3 mentions Enter.
+
 ## 2026-12-04
 
 ### `?gene=` links use the selected dataset's spelling (branch `feature/allow-pasting-multiple-genes`)

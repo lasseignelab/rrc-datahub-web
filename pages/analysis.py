@@ -565,14 +565,8 @@ def _resolve_url_genes(
 # Separators in a pasted gene list: commas, semicolons and any whitespace
 # (spaces, tabs). The dropdown's search box is a one-line input, so the
 # browser would delete line breaks from pasted text; assets/gene_paste.js
-# turns them into spaces first.
+# turns them into spaces before sending the text (see gene-text-submit).
 _GENE_LIST_SEPARATORS = re.compile(r"[,;\s]+")
-
-
-# Added to "not found" reports: names run together without a separator
-# (e.g. "AppApoe") are the likeliest cause, and are not split by guessing
-# because human symbols (all capitals) give no boundary to split on.
-_SEPARATOR_HINT = "Separate gene names with spaces, commas or line breaks."
 
 
 def _has_gene_separator(text: str | None) -> bool:
@@ -1522,9 +1516,10 @@ def create_plot_selection_row():
                             clearable=True,
                         ),
                         html.Small(
-                            "Type to search, then pick one or more genes, or "
-                            "paste a list separated by spaces, commas or line "
-                            "breaks. One gene shows a violin plot; 2 to "
+                            "Type a gene name and press Enter or pick it from "
+                            "the list, or paste a list separated by spaces, "
+                            "commas or line breaks. One gene shows a violin "
+                            "plot; 2 to "
                             f"{_MAX_HEATMAP_GENES} genes show a heatmap.",
                             id="gene-select-help",
                             className="form-text",
@@ -1536,6 +1531,10 @@ def create_plot_selection_row():
                             role="status",
                             className="form-text",
                         ),
+                        # Text pasted, or typed and entered with Enter, in
+                        # the gene search box ({"text", "source", "n"}); set
+                        # by assets/gene_paste.js via dash_clientside.set_props.
+                        dcc.Store(id="gene-text-submit"),
                     ],
                 ),
                 md=4,
@@ -2217,19 +2216,44 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
     Output("gene-select", "search_value"),
     Output("gene-paste-status", "children"),
     Input("gene-select", "search_value"),
+    Input("gene-text-submit", "data"),
     Input("dataset-selected", "data"),
     State("gene-select", "value"),
     State("url", "search"),
     prevent_initial_call="initial_duplicate",
 )
-def update_gene_search(search, bioproject, current_genes, url_search):
-    """Handle the gene search box: list matches, or add a pasted gene list.
+def update_gene_search(search, submitted, bioproject, current_genes, url_search):
+    """Handle the gene search box: list matches, or add pasted/entered genes.
 
     One callback sets the options and the value together: Dash 4's dropdown
-    drops any selected value that is not among its options, so pasted genes
-    sent without matching options were removed again on the client.
+    drops any selected value that is not among its options, so genes sent
+    without matching options were removed again on the client.
     """
-    value, new_search, status = add_pasted_genes(search, bioproject, current_genes)
+    return gene_search_update(
+        ctx.triggered_id, search, submitted, bioproject, current_genes, url_search
+    )
+
+
+def gene_search_update(
+    trigger, search, submitted, bioproject, current_genes, url_search
+):
+    """Return (options, value, search_value, status) for update_gene_search.
+
+    Genes are added only when assets/gene_paste.js submits text through the
+    gene-text-submit store, i.e. on paste or Enter in the search box. Typing
+    only searches, even with spaces or commas, so typing "Pkd1 " no longer
+    adds Pkd1 by itself; typing clears an earlier paste report.
+    """
+    value = new_search = status = no_update
+    if trigger == "gene-text-submit" and submitted:
+        value, new_search, status = add_pasted_genes(
+            submitted.get("text", ""),
+            bioproject,
+            current_genes,
+            submitted.get("source", "paste"),
+        )
+    elif trigger == "gene-select" and search:
+        status = ""
     genes = current_genes if value is no_update else value
     shown_search = search if new_search is no_update else new_search
     options = filter_gene_options(shown_search, bioproject, genes, url_search)
@@ -2268,28 +2292,32 @@ def filter_gene_options(search, bioproject, current_genes, url_search):
     return [{"label": gene, "value": gene} for gene in genes]
 
 
-def add_pasted_genes(search, bioproject, current_genes):
-    """Add the genes in a pasted space- or comma-separated list.
+def add_pasted_genes(text, bioproject, current_genes, source="paste"):
+    """Add the genes named in pasted or entered text.
 
-    Text with no separator is an ordinary search and is left alone. A list
-    adds every name that matches a gene (case-insensitive, exact) with
-    expression data in the selected dataset, after the genes already
-    selected, and clears the search box. The status line below the help
-    text reports the other names in two groups: real genes with no data in
-    the selected dataset, and names that match no gene at all. Genes
-    outside the dataset are not added: the dropdown only offers dataset
-    genes, so Dash 4 would drop them again. A single name followed by a
-    space or comma (e.g. typing "Pkd1 ") that matches no gene is left in the
-    box so the user can keep typing.
+    text is split on commas, semicolons and whitespace (one name or a
+    list). Every name that matches a gene (case-insensitive, exact) with
+    expression data in the selected dataset is added after the genes
+    already selected, and the search box is cleared. Only exact names are
+    added: pressing Enter on a partial name ("Pkd") adds nothing, unlike
+    Dash's own Enter, which picked the first option shown.
+
+    The status line below the help text reports the other names in two
+    groups: real genes with no data in the selected dataset, and names that
+    match no gene at all. Genes outside the dataset are not added: the
+    dropdown only offers dataset genes, so Dash 4 would drop them again.
+
+    When nothing is added the text stays in the search box to fix. A single
+    pasted name that is no gene is treated as a search, without a report.
+    source is "paste" or "enter" (from assets/gene_paste.js).
     """
-    if not search:
-        # Empty box (including the clear after a paste): keep the report.
+    names = _split_gene_list(text)
+    if not names:
         return no_update, no_update, no_update
-    if not _has_gene_separator(search):
-        # Ordinary typing: clear any earlier paste report.
-        return no_update, no_update, ""
+    # A paste never reached the box (gene_paste.js cancels it), so put the
+    # text there when it is kept; after Enter it is there already.
+    kept_search = " ".join(names) if source == "paste" else no_update
 
-    names = _split_gene_list(search)
     # Match within the dataset first: the gene table holds mouse and human
     # genes, and only the dataset's own spelling ("PKD1" in a human dataset,
     # "Pkd1" in a mouse one) survives as a dropdown option.
@@ -2302,20 +2330,21 @@ def add_pasted_genes(search, bioproject, current_genes):
     not_in_dataset = elsewhere
     unknown = [n for n in rest if n.lower() not in elsewhere_lower]
 
-    if not found and not not_in_dataset and len(names) <= 1:
-        return no_update, no_update, ""
+    if not found and not not_in_dataset and len(names) == 1 and source == "paste":
+        return no_update, kept_search, ""
 
     report = _pasted_genes_not_added_report(not_in_dataset, unknown)
     if not found:
-        return no_update, no_update, "No genes added." + report
+        return no_update, kept_search, "No genes added." + report
 
     current = _as_gene_list(current_genes)
     new_genes = [g for g in found if g not in current]
-    status = (
-        f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
-        if new_genes
-        else "All pasted genes were already selected."
-    )
+    if new_genes:
+        status = f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
+    elif len(found) == 1:
+        status = f"{found[0]} is already selected."
+    else:
+        status = "All of these genes are already selected."
     return current + new_genes, "", status + report
 
 
@@ -2323,15 +2352,16 @@ def _pasted_genes_not_added_report(not_in_dataset, unknown):
     """Describe pasted names that were not added, for the status line.
 
     Genes that exist but have no data in the selected dataset are listed
-    apart from names that match no gene. The separator hint goes only with
-    the unknown names, since run-together names (e.g. "AppApoe") end up
-    there.
+    apart from names that match no gene. Run-together names (e.g.
+    "AppApoe") show up among the unknown names as typed, which is enough to
+    spot the missing separator; they are not split by guessing, since
+    all-capital human symbols give no boundary to split on.
     """
     report = ""
     if not_in_dataset:
         report += f" Not in this dataset: {', '.join(not_in_dataset)}."
     if unknown:
-        report += f" Unknown gene names: {', '.join(unknown)}. {_SEPARATOR_HINT}"
+        report += f" Unknown gene names: {', '.join(unknown)}."
     return report
 
 
