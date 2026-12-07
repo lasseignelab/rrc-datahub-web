@@ -6,6 +6,11 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-07
 
+### Age range: boxes level with the Unit, Sex and Scientific name dropdowns (Claude Opus 5.5)
+- Bug: since the visible "Minimum"/"Maximum" labels were added above the age boxes, the boxes sat about 28 px below the Sex and Scientific name dropdowns, and the row's `align-items-center` lifted the Unit label and dropdown above the boxes.
+- `pages/analysis.py`: the "Minimum"/"Maximum" labels now sit below their boxes (still `<label htmlFor>`, so each box keeps its accessible name); "Age range" stays the visible heading. The boxes' group and the row use `align-items-start`, the row lost its `mt-1`, and the "–" is centred on the 32 px boxes (`lineHeight: 32px`, `pb-1` removed). `assets/style.css`: `.age-bound-label` has a top margin instead of a bottom one.
+- Checked in the browser: at 1440 px the Scientific name, Sex and Unit dropdowns all start at the same height and the age boxes are centred on them (boxes 32 px, dropdowns 34 px); at 320 px (400% zoom) the labels stay under their boxes, Unit wraps below, no horizontal scrolling.
+
 ### Gene selection: Enter adds an exact name; genes are added only on paste or Enter (Claude Opus 5.5, branch `feature/allow-pasting-multiple-genes`)
 Addresses PR review comments.
 - Enter: Dash 4's own Enter handler toggled the first option shown, so it could deselect an already-selected gene listed first (e.g. Pkd1l1 while typing "Pkd1"), pick a partial match, or do nothing before the server's matches arrived. `assets/gene_paste.js` now blocks it (capturing `keyup` listener at `document`, so React's listener never sees Enter in the gene search box) and sends the box text to a new `dcc.Store` `gene-text-submit` (`{"text", "source": "enter", "n"}`) via `dash_clientside.set_props`. The server adds only exact names (case-insensitive) in the selected dataset; a gene already selected stays selected ("Pkd1 is already selected."); a partial name adds nothing and is reported as unknown.

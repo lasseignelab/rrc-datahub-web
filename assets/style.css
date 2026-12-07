@@ -1286,10 +1286,11 @@ Analysis page
     padding-left: 1.25rem !important;
 }
 
-/* Visible Minimum / Maximum labels above the age range boxes. */
+/* Visible Minimum / Maximum labels below the age range boxes. */
 .age-bound-label {
     font-size: 0.85rem;
-    margin-bottom: 2px;
+    margin-top: 2px;
+    margin-bottom: 0;
 }
 
 /* Age unit label alignment */

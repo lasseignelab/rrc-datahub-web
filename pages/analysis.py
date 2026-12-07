@@ -1119,17 +1119,14 @@ def create_sample_characteristics_filter():
                             html.Div(
                                 [
                                     # Minimum – maximum stay on one line, each
-                                    # with a visible label above its box; the
-                                    # unit wraps below them when narrow.
+                                    # with a visible label below its box (so
+                                    # the boxes stay level with the Sex and
+                                    # Scientific name dropdowns); the unit
+                                    # wraps below them when narrow.
                                     html.Div(
                                         [
                                             html.Div(
                                                 [
-                                                    html.Label(
-                                                        "Minimum",
-                                                        htmlFor="age-min-input",
-                                                        className="age-bound-label",
-                                                    ),
                                                     dcc.Input(
                                                         id="age-min-input",
                                                         type="text",
@@ -1138,6 +1135,11 @@ def create_sample_characteristics_filter():
                                                         value=_age_min,
                                                         style={"width": "100%"},
                                                     ),
+                                                    html.Label(
+                                                        "Minimum",
+                                                        htmlFor="age-min-input",
+                                                        className="age-bound-label",
+                                                    ),
                                                 ],
                                                 className="d-flex flex-column",
                                                 style={
@@ -1145,14 +1147,15 @@ def create_sample_characteristics_filter():
                                                     "minWidth": "3rem",
                                                 },
                                             ),
-                                            html.Span("–", className="px-1 pb-1"),
+                                            html.Span(
+                                                "–",
+                                                className="px-1",
+                                                # Box height, so the dash sits
+                                                # mid-box above the labels.
+                                                style={"lineHeight": "32px"},
+                                            ),
                                             html.Div(
                                                 [
-                                                    html.Label(
-                                                        "Maximum",
-                                                        htmlFor="age-max-input",
-                                                        className="age-bound-label",
-                                                    ),
                                                     dcc.Input(
                                                         id="age-max-input",
                                                         type="text",
@@ -1160,6 +1163,11 @@ def create_sample_characteristics_filter():
                                                         debounce=True,
                                                         value=_age_max,
                                                         style={"width": "100%"},
+                                                    ),
+                                                    html.Label(
+                                                        "Maximum",
+                                                        htmlFor="age-max-input",
+                                                        className="age-bound-label",
                                                     ),
                                                 ],
                                                 className="d-flex flex-column",
@@ -1169,7 +1177,7 @@ def create_sample_characteristics_filter():
                                                 },
                                             ),
                                         ],
-                                        className="d-flex align-items-end gap-2",
+                                        className="d-flex align-items-start gap-2",
                                         style={"flex": "1 1 8rem"},
                                     ),
                                     # Unit label and dropdown wrap together
@@ -1209,9 +1217,15 @@ def create_sample_characteristics_filter():
                                         style={"flex": "1.3 1 9rem"},
                                     ),
                                 ],
+                                # align-items-start: the boxes' group is taller
+                                # than the Unit group (labels below the boxes);
+                                # top alignment keeps the Unit dropdown level
+                                # with the boxes. No top margin, so the boxes
+                                # start right under "Age range", as the Sex
+                                # dropdown does under "Sex".
                                 className=(
-                                    "d-flex flex-wrap align-items-center "
-                                    "gap-2 mt-1 age-range-controls"
+                                    "d-flex flex-wrap align-items-start "
+                                    "gap-2 age-range-controls"
                                 ),
                             ),
                             dcc.Store(
