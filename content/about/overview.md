@@ -20,5 +20,5 @@ The DataHub is developed by the Lasseigne Lab at the University of Alabama at
 Birmingham (UAB).
 
 **Who it is for:** PKD researchers and clinicians who want to check whether a
-gene of interest differs across published PKD models, generate hypotheses, or
-pick datasets for follow-up analysis.
+gene of interest differs across published PKD models and human samples,
+generate hypotheses, or pick datasets for follow-up analysis.

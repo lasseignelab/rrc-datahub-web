@@ -1,11 +1,13 @@
-The methods below describe the current release (v0.1.0, bulk RNA-seq).
+The methods below describe the current release (v0.2.0, bulk RNA-seq).
 Methods for additional data types will be added as they are released.
 
 #### Dataset selection
 
 Datasets were identified by searching NCBI's Gene Expression Omnibus (GEO)
-and PubMed for bulk RNA-seq datasets from mouse kidney in the context of PKD.
-All v0.1.0 datasets were sequenced on Illumina platforms.
+and PubMed for bulk RNA-seq datasets from mouse and human kidney in the
+context of PKD. Human datasets include kidney tissue, primary cells, cell
+lines, organoids, and iPSC-derived cells. All v0.2.0 datasets were sequenced
+on Illumina platforms.
 
 #### Processing pipeline
 
@@ -16,11 +18,13 @@ Nucleotide Archive (ENA), which mirrors the SRA, and verified against their
 MD5 checksums. Reads were processed with
 [nf-core/rnaseq](https://nf-co.re/rnaseq) v3.25.0: aligned with STAR to the
 GRCm39 mouse reference genome (primary assembly) with GENCODE release M37
-annotation, and quantified with Salmon. Gene-level transcripts per million
+annotation, or the GRCh38 human reference genome (primary assembly) with
+GENCODE release 50 annotation, and quantified with Salmon. Gene-level transcripts per million
 (TPM) values were taken from the merged Salmon output.
 
 nf-core/rnaseq results are not fully reproducible between runs, so the
-processed outputs for each release are archived on Zenodo (v0.1.0:
+processed outputs for each release are archived on Zenodo (v0.2.0:
+[Zenodo DOI pending]; v0.1.0:
 [doi:10.5281/zenodo.24325117](https://doi.org/10.5281/zenodo.24325117)).
 
 #### Metadata curation
@@ -34,9 +38,10 @@ type, sex, age, underlying variant, genotype, strain, tissue, and treatment):
   using an explicit lookup table. Samples without a PKD-related variant are
   labeled wild-type.
 - Strain and tissue names were normalized to a controlled vocabulary.
-- Ages were converted from free text to postnatal days and stored as ranges
+- Ages were converted from free text to days and stored as ranges
   (single ages have equal lower and upper bounds), so datasets reported in
-  different units can be filtered together.
+  different units can be filtered together. Mouse ages are postnatal days;
+  for iPSC-derived samples, age is time in culture as reported.
 - Sample type was derived from the sample source description, and treatment
   group (experimental, vehicle control, or untreated) from the treatment.
 - Missing values are labeled "Not provided"; values recorded as not
@@ -55,6 +60,9 @@ directions).
 
 #### Statistics
 
-Plots show log₁₀(TPM + 1). Optional group comparisons are chosen
-automatically from the number of groups plotted: the two-sided Mann-Whitney U
-test (2 groups) or the Kruskal-Wallis test (3 or more groups).
+Violin plots show log₁₀(TPM + 1); heatmaps show log₂(TPM + 1), z-scored per
+gene. Group comparisons are chosen automatically from the number of groups
+plotted: the two-sided Mann-Whitney U test (2 groups) or the Kruskal-Wallis
+test (3 or more groups). In heatmaps, each gene is tested separately and
+p-values are adjusted across the genes plotted with the Benjamini-Hochberg
+method.
