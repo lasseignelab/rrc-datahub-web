@@ -1,7 +1,7 @@
 """
 tpm_heatmap_plotly.py
 
-Multi-gene heatmap for the Charts page (issue #65), in the style of R's
+Multi-gene heatmap for the Analysis page (issue #65), in the style of R's
 ComplexHeatmap: coloured column annotation tracks (group, sex, age, ...)
 stacked above a genes x samples expression heatmap.
 
@@ -33,7 +33,7 @@ NO_VARIATION_COLOR = "#e5e5e5"
 # Default colours for annotation categories: colorblind-safe picks from the
 # Okabe-Ito and Tol palettes with every blue and red left out, so no track
 # can be mistaken for the z-score's blue-red scale. The group track is the
-# exception: the Charts page passes the violin plot's group palette so a
+# exception: the Analysis page passes the violin plot's group palette so a
 # group has the same colour in both plots.
 ANNOTATION_COLORS = [
     "#E69F00",  # orange
@@ -480,7 +480,7 @@ def scale_rows(matrix: pd.DataFrame) -> pd.DataFrame:
 def constant_genes(matrix: pd.DataFrame) -> list[str]:
     """Return the genes whose values do not vary across samples.
 
-    These cannot be z-scored, so the Charts caption can name them.
+    These cannot be z-scored, so the Analysis page caption can name them.
     """
     return [g for g, row in matrix.iterrows() if row.dropna().nunique() <= 1]
 

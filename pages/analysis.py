@@ -1,9 +1,10 @@
-# Charts page: TPM violin plot (one gene) or heatmap (several genes) driven
+# Analysis page: TPM violin plot (one gene) or heatmap (several genes) driven
 # by the PostgreSQL database.
 # flake8: noqa: E501
 
 import logging
 import math
+import re
 from collections import Counter
 from urllib.parse import parse_qs
 
@@ -24,9 +25,9 @@ from dash import (
 )
 from sqlalchemy import and_, func, or_
 
+from components.collapsible_section import collapsible_section
 from components.footer import footer
 from components.page_header import create_page_header
-from components.section_header import section_header
 from components.tpm_heatmap_plotly import (
     MISSING_LABELS,
     SEX_PALETTE,
@@ -49,7 +50,12 @@ from components.tpm_violin_plot_plotly import (
 from db.connection import SessionLocal
 from db.models import Dataset, Gene, Sample, SampleGene
 
-dash.register_page(__name__, path="/charts")
+dash.register_page(
+    __name__,
+    path="/analysis",
+    name="Analysis",
+    title="Analysis | PKD RRC DataHub",
+)
 
 log = logging.getLogger(__name__)
 
@@ -168,107 +174,23 @@ def _get_all_sexes() -> list[str]:
 
 
 def _get_age_range_bounds() -> tuple[int, int]:
-    """Return the (min, max) age in days from all non-null age_range values.
+    """Return the minimum and maximum age in days."""
 
-    Uses PostgreSQL lower() and upper() to extract the bounds of the NUMRANGE
-    column. Falls back to (0, 365) if no age data exists.
-    """
     session = SessionLocal()
     try:
-        min_val = (
-            session.query(func.min(func.lower(Sample.age_range)))
+        min_val, max_val = (
+            session.query(
+                func.min(func.lower(Sample.age_range)),
+                func.max(func.upper(Sample.age_range)),
+            )
             .filter(Sample.age_range.isnot(None))
-            .scalar()
+            .one()
         )
-        max_val = (
-            session.query(func.max(func.upper(Sample.age_range)))
-            .filter(Sample.age_range.isnot(None))
-            .scalar()
-        )
+
         if min_val is None or max_val is None:
             return 0, 365
+
         return int(min_val), int(max_val)
-    finally:
-        session.close()
-
-
-def _get_datasets_by_filters(
-    scientific_names: list[str],
-    underlying_variants: list[str],
-    sample_types: list[str],
-    sexes: list[str],
-    age_range: tuple[int, int],
-    include_unknown_age: bool,
-    include_unknown_sex: bool,
-    include_unknown_variant: bool,
-    require_wildtype: bool,
-) -> list[str]:
-    """Return sorted bioproject accessions matching all active filters.
-
-    A dataset qualifies when it contains at least one sample whose
-    scientific_name, underlying_variant, sample_type, and sex are all in
-    the respective selected sets AND whose age satisfies the age condition.
-    When include_unknown_age is True, samples with a null age_range pass
-    the age condition unconditionally. When include_unknown_sex is True,
-    samples with a null or 'Not provided' sex also pass the sex condition.
-    When include_unknown_variant is True, samples with a null or 'Not
-    provided' underlying_variant also pass the variant condition.
-    When require_wildtype is True, only datasets that contain at least one
-    wild-type sample are included.
-    """
-    min_age, max_age = age_range
-    overlap = and_(
-        func.lower(Sample.age_range) <= max_age,
-        func.upper(Sample.age_range) >= min_age,
-    )
-    if include_unknown_age:
-        age_cond = or_(Sample.age_range.is_(None), overlap)
-    else:
-        age_cond = and_(Sample.age_range.isnot(None), overlap)
-    if include_unknown_sex:
-        sex_cond = or_(
-            Sample.sex.in_(sexes),
-            Sample.sex.is_(None),
-            Sample.sex.in_(["Not provided", "Not applicable"]),
-        )
-    else:
-        sex_cond = Sample.sex.in_(sexes)
-    if include_unknown_variant:
-        variant_cond = or_(
-            Sample.underlying_variant.in_(underlying_variants),
-            Sample.underlying_variant.is_(None),
-            Sample.underlying_variant.in_(["Not provided", "Not applicable"]),
-        )
-    else:
-        variant_cond = Sample.underlying_variant.in_(underlying_variants)
-    session = SessionLocal()
-    try:
-        rows = (
-            session.query(Dataset.bioproject)
-            .join(Sample, Sample.dataset_id == Dataset.id)
-            .filter(
-                Sample.scientific_name.in_(scientific_names),
-                variant_cond,
-                Sample.sample_type.in_(sample_types),
-                sex_cond,
-                age_cond,
-            )
-            .distinct()
-            .order_by(Dataset.bioproject)
-            .all()
-        )
-        result = [r[0] for r in rows]
-        if require_wildtype:
-            wt_bps = {
-                r[0]
-                for r in session.query(Dataset.bioproject)
-                .join(Sample, Sample.dataset_id == Dataset.id)
-                .filter(Sample.underlying_variant == _WILDTYPE_VALUE)
-                .distinct()
-                .all()
-            }
-            result = [bp for bp in result if bp in wt_bps]
-        return result
     finally:
         session.close()
 
@@ -545,27 +467,74 @@ def _get_datasets() -> list[str]:
         session.close()
 
 
-def _search_genes(search: str) -> list[str]:
-    """Return up to 50 gene names matching the search prefix.
+def _search_genes(
+    search: str,
+    bioproject: str | None,
+) -> list[str]:
+    """Return genes with expression data for the selected dataset."""
 
-    All datasets share the same Ensembl annotation, so no dataset filter is
-    needed. Querying the gene table directly avoids an expensive join against
-    the 21M-row sample_gene table.
-    """
+    if not bioproject:
+        return []
+
     session = SessionLocal()
     try:
-        query = session.query(Gene.gene_name).filter(Gene.gene_name.isnot(None))
+        query = (
+            session.query(Gene.gene_name)
+            .join(SampleGene, SampleGene.gene_id == Gene.id)
+            .join(Sample, Sample.id == SampleGene.sample_id)
+            .join(Dataset, Dataset.id == Sample.dataset_id)
+            .filter(
+                Dataset.bioproject == bioproject,
+                Gene.gene_name.isnot(None),
+            )
+        )
+
         if search:
             query = query.filter(Gene.gene_name.ilike(f"{search}%"))
+
         return [
-            r[0] for r in query.order_by(Gene.gene_name).limit(_GENE_SEARCH_LIMIT).all()
+            row[0]
+            for row in (
+                query.distinct()
+                .order_by(Gene.gene_name)
+                .limit(_GENE_SEARCH_LIMIT)
+                .all()
+            )
         ]
     finally:
         session.close()
 
 
+def _genes_in_dataset(genes: list[str], bioproject: str | None) -> list[str]:
+    """Return the genes that have expression data in a dataset, in input order.
+
+    Used to drop selected or URL genes that do not exist in the dataset the
+    user switched to (e.g. a human gene after switching to a mouse dataset).
+    """
+    if not genes or not bioproject:
+        return []
+    session = SessionLocal()
+    try:
+        rows = (
+            session.query(Gene.gene_name)
+            .join(SampleGene, SampleGene.gene_id == Gene.id)
+            .join(Sample, Sample.id == SampleGene.sample_id)
+            .join(Dataset, Dataset.id == Sample.dataset_id)
+            .filter(
+                Dataset.bioproject == bioproject,
+                Gene.gene_name.in_(genes),
+            )
+            .distinct()
+            .all()
+        )
+    finally:
+        session.close()
+    found = {name for (name,) in rows}
+    return [gene for gene in genes if gene in found]
+
+
 def _url_gene_candidates(url_search: str | None) -> list[str]:
-    """Return the gene names written in a charts URL, in order, deduplicated.
+    """Return the gene names written in an Analysis URL, in order, deduplicated.
 
     Accepts ?gene=Pkd1, ?gene=Pkd1,Pkd2 and repeated ?gene= parameters.
     """
@@ -579,27 +548,85 @@ def _url_gene_candidates(url_search: str | None) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _resolve_url_genes(url_search: str | None) -> list[str]:
+def _resolve_url_genes(
+    url_search: str | None, bioproject: str | None = None
+) -> list[str]:
     """Return the '?gene=...' URL genes that match real genes in the database.
 
     Matching is case-insensitive and exact; results keep the URL order and
     the database spelling. Used to pre-select genes when the landing-page
-    search box or a shared link opens this page.
+    search box or a shared link opens this page. With a bioproject, only
+    genes in that dataset match, so "?gene=pkd1" gives "PKD1" in a human
+    dataset and "Pkd1" in a mouse one.
     """
-    candidates = _url_gene_candidates(url_search)
+    return _resolve_gene_names(_url_gene_candidates(url_search), bioproject)
+
+
+# Separators in a pasted gene list: commas, semicolons and any whitespace
+# (spaces, tabs). The dropdown's search box is a one-line input, so the
+# browser would delete line breaks from pasted text; assets/gene_paste.js
+# turns them into spaces before sending the text (see gene-text-submit).
+_GENE_LIST_SEPARATORS = re.compile(r"[,;\s]+")
+
+
+def _has_gene_separator(text: str | None) -> bool:
+    """Return True if text looks like a list of genes rather than one name."""
+    if not text:
+        return False
+    return bool(_GENE_LIST_SEPARATORS.search(text))
+
+
+def _split_gene_list(text: str | None) -> list[str]:
+    """Split a pasted gene list on commas, semicolons or whitespace.
+
+    Returns the names in order, deduplicated case-insensitively.
+    """
+    names = [n for n in _GENE_LIST_SEPARATORS.split(text or "") if n]
+    seen: dict[str, str] = {}
+    for name in names:
+        seen.setdefault(name.lower(), name)
+    return list(seen.values())
+
+
+def _resolve_gene_names(
+    candidates: list[str], bioproject: str | None = None
+) -> list[str]:
+    """Return the candidates that match real genes in the database.
+
+    Matching is case-insensitive and exact; results keep the candidate order
+    and the database spelling. With a bioproject, only genes with expression
+    data in that dataset match.
+
+    The gene table holds mouse and human genes, so one name can match
+    several spellings (mouse "Pkd1", human "PKD1"). A candidate spelled
+    exactly like a gene keeps that spelling; otherwise one of the matches is
+    used. Within one dataset (one species) a name has a single spelling.
+    """
     if not candidates:
         return []
     session = SessionLocal()
     try:
-        rows = (
-            session.query(Gene.gene_name)
-            .filter(func.lower(Gene.gene_name).in_([c.lower() for c in candidates]))
-            .all()
+        query = session.query(Gene.gene_name).filter(
+            func.lower(Gene.gene_name).in_([c.lower() for c in candidates])
         )
+        if bioproject:
+            query = (
+                query.join(SampleGene, SampleGene.gene_id == Gene.id)
+                .join(Sample, Sample.id == SampleGene.sample_id)
+                .join(Dataset, Dataset.id == Sample.dataset_id)
+                .filter(Dataset.bioproject == bioproject)
+                .distinct()
+            )
+        rows = query.all()
     finally:
         session.close()
-    by_lower = {name.lower(): name for (name,) in rows if name}
-    return [by_lower[c.lower()] for c in candidates if c.lower() in by_lower]
+    names = {name for (name,) in rows if name}
+    by_lower = {name.lower(): name for name in sorted(names)}
+    return [
+        c if c in names else by_lower[c.lower()]
+        for c in candidates
+        if c.lower() in by_lower
+    ]
 
 
 def _resolve_url_gene(url_search: str | None) -> str | None:
@@ -622,8 +649,8 @@ def _as_gene_list(value) -> list[str]:
 
 
 # Dataset-filter query parameters that the home-page data chat puts in its
-# chart links (built by components.chat_assistant.build_chart_link). Each may
-# repeat, e.g. ?sex=female&sex=male.
+# Analysis page links (built by components.chat_assistant.build_analysis_link).
+# Each may repeat, e.g. ?sex=female&sex=male.
 _URL_LIST_FILTERS = ("scientific_name", "sex", "underlying_variant", "sample_type")
 
 
@@ -637,7 +664,7 @@ def _parse_url_number(raw: str | None) -> float | None:
 
 
 def _parse_url_filters(url_search: str | None) -> dict:
-    """Return the dataset-filter settings carried in a charts URL query.
+    """Return the dataset-filter settings carried in an Analysis page URL query.
 
     Keys: "datasets" (upper-cased BioProject accessions from the
     comma-separated ?datasets= list, in the order given), one list per name
@@ -805,6 +832,7 @@ def _get_age_ranges_for_dataset(bioproject: str) -> list[dict]:
 _SAMPLE_TYPE_LABELS: dict[str, str] = {
     "iPSC": "iPSC",
     "hiPSC": "hiPSC",
+    "ipsc_derived": "iPSC-derived",
 }
 
 
@@ -992,43 +1020,733 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
     return min(values), max(values)
 
 
+def filter_group(title, children, label_for=None, label_id=None):
+    """A titled card around one or more controls.
+
+    With ``label_for`` the visible title is the control's <label> (WCAG:
+    every form field has a visible label whose text is its accessible
+    name). With only ``label_id`` the title names a group of controls
+    (referenced by aria-labelledby).
+    """
+    if label_for:
+        header = html.Label(
+            title, htmlFor=label_for, id=label_id, className="filter-group-header"
+        )
+    elif label_id:
+        header = html.Div(title, id=label_id, className="filter-group-header")
+    else:
+        header = html.Div(title, className="filter-group-header")
+    return html.Div(
+        [header, html.Div(children, className="filter-group-body")],
+        className="filter-group",
+    )
+
+
+# ============================================================================
+# CHARTS PAGE COMPONENTS
+# ============================================================================
+
+
+# ----------------------------------------------------------------------------
+# 1. DATASET FILTER
+# ----------------------------------------------------------------------------
+def create_organism_filter():
+    """Create the scientific name filter group."""
+    return filter_group(
+        "Organism",
+        [
+            html.Label(
+                "Scientific name",
+                id="scientific-name-label",
+                className="fw-semibold",
+            ),
+            dcc.Dropdown(
+                id="scientific-name-select",
+                options=[
+                    {"label": name, "value": name} for name in _all_scientific_names
+                ],
+                value=_all_scientific_names,
+                multi=True,
+            ),
+        ],
+    )
+
+
+def create_sample_characteristics_filter():
+    """Create the sex and age filter group."""
+    return filter_group(
+        "Sample Characteristics",
+        [
+            dbc.Row(
+                [
+                    # Sex filter
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Sex",
+                                id="sex-select-label",
+                                className="fw-semibold",
+                            ),
+                            dcc.Dropdown(
+                                id="sex-select",
+                                options=[{"label": s, "value": s} for s in _all_sexes],
+                                value=_all_sexes,
+                                multi=True,
+                            ),
+                            dbc.Checklist(
+                                id="include-unknown-sex",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets with sex "
+                                            "Not provided or Not applicable"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-2",
+                            ),
+                        ],
+                        md=6,
+                    ),
+                    # Age filter
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Age range",
+                                className="fw-semibold",
+                            ),
+                            html.Div(
+                                [
+                                    # Minimum – maximum stay on one line, each
+                                    # with a visible label below its box (so
+                                    # the boxes stay level with the Sex and
+                                    # Scientific name dropdowns); the unit
+                                    # wraps below them when narrow.
+                                    html.Div(
+                                        [
+                                            html.Div(
+                                                [
+                                                    dcc.Input(
+                                                        id="age-min-input",
+                                                        type="text",
+                                                        inputMode="numeric",
+                                                        debounce=True,
+                                                        value=_age_min,
+                                                        style={"width": "100%"},
+                                                    ),
+                                                    html.Label(
+                                                        "Minimum",
+                                                        htmlFor="age-min-input",
+                                                        className="age-bound-label",
+                                                    ),
+                                                ],
+                                                className="d-flex flex-column",
+                                                style={
+                                                    "flex": "1 1 0",
+                                                    "minWidth": "3rem",
+                                                },
+                                            ),
+                                            html.Span(
+                                                "–",
+                                                className="px-1",
+                                                # Box height, so the dash sits
+                                                # mid-box above the labels.
+                                                style={"lineHeight": "32px"},
+                                            ),
+                                            html.Div(
+                                                [
+                                                    dcc.Input(
+                                                        id="age-max-input",
+                                                        type="text",
+                                                        inputMode="numeric",
+                                                        debounce=True,
+                                                        value=_age_max,
+                                                        style={"width": "100%"},
+                                                    ),
+                                                    html.Label(
+                                                        "Maximum",
+                                                        htmlFor="age-max-input",
+                                                        className="age-bound-label",
+                                                    ),
+                                                ],
+                                                className="d-flex flex-column",
+                                                style={
+                                                    "flex": "1 1 0",
+                                                    "minWidth": "3rem",
+                                                },
+                                            ),
+                                        ],
+                                        className="d-flex align-items-start gap-2",
+                                        style={"flex": "1 1 8rem"},
+                                    ),
+                                    # Unit label and dropdown wrap together
+                                    # (label above dropdown if narrower).
+                                    html.Div(
+                                        [
+                                            html.Label(
+                                                "Unit",
+                                                id="age-unit-label",
+                                                className="fw-semibold text-nowrap",
+                                            ),
+                                            dcc.Dropdown(
+                                                id="age-unit",
+                                                options=[
+                                                    {
+                                                        "label": unit,
+                                                        "value": unit,
+                                                    }
+                                                    for unit in (
+                                                        "days",
+                                                        "weeks",
+                                                        "months",
+                                                        "years",
+                                                    )
+                                                ],
+                                                value="days",
+                                                clearable=False,
+                                                style={
+                                                    "flex": "1.3 1 0",
+                                                    "minWidth": "110px",
+                                                },
+                                            ),
+                                        ],
+                                        className=(
+                                            "d-flex flex-wrap align-items-center gap-2"
+                                        ),
+                                        style={"flex": "1.3 1 9rem"},
+                                    ),
+                                ],
+                                # align-items-start: the boxes' group is taller
+                                # than the Unit group (labels below the boxes);
+                                # top alignment keeps the Unit dropdown level
+                                # with the boxes. No top margin, so the boxes
+                                # start right under "Age range", as the Sex
+                                # dropdown does under "Sex".
+                                className=(
+                                    "d-flex flex-wrap align-items-start "
+                                    "gap-2 age-range-controls"
+                                ),
+                            ),
+                            dcc.Store(
+                                id="age-range-days",
+                                data=[_age_min, _age_max],
+                            ),
+                            dbc.Checklist(
+                                id="include-unknown-age",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets with age "
+                                            "Not provided or Not applicable"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-2",
+                            ),
+                        ],
+                        md=6,
+                        className="filter-field-divider",
+                    ),
+                ],
+                className="g-3",
+            ),
+        ],
+    )
+
+
+def create_genotype_sample_type_filter():
+    """Create the underlying variant and sample type group."""
+    return filter_group(
+        "Genotype & Sample Type",
+        [
+            dbc.Row(
+                [
+                    # Underlying variant
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Underlying variant",
+                                id="underlying-variant-label",
+                                className="fw-semibold",
+                            ),
+                            dcc.Dropdown(
+                                id="underlying-variant-select",
+                                options=[
+                                    {"label": v, "value": v}
+                                    for v in _all_underlying_variants
+                                ],
+                                value=_all_underlying_variants,
+                                multi=True,
+                            ),
+                            dbc.Checklist(
+                                id="include-unknown-variant",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets with "
+                                            "underlying variant "
+                                            "Not provided or "
+                                            "Not applicable"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-2",
+                            ),
+                            dbc.Checklist(
+                                id="require-wildtype",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Only include datasets with "
+                                            "matching wild-type samples"
+                                        ),
+                                        "value": "require",
+                                    }
+                                ],
+                                value=[],
+                                className="mt-1",
+                            ),
+                        ],
+                        md=6,
+                    ),
+                    # Sample type
+                    dbc.Col(
+                        [
+                            html.Label(
+                                "Sample type",
+                                id="sample-type-label",
+                                className="fw-semibold",
+                            ),
+                            dcc.Dropdown(
+                                id="sample-type-select",
+                                options=[
+                                    {
+                                        "label": _readable_sample_type(st),
+                                        "value": st,
+                                    }
+                                    for st in _all_sample_types
+                                ],
+                                value=_all_sample_types,
+                                multi=True,
+                            ),
+                        ],
+                        md=6,
+                        className="filter-field-divider",
+                    ),
+                ],
+                className="g-3",
+            ),
+        ],
+    )
+
+
+def create_dataset_filter_content():
+    """Create the contents of the Dataset Filter section."""
+    missing_values_note = html.P(
+        [
+            (
+                "Some values are shown as Not provided or "
+                "Not applicable. Learn what Not provided and "
+                "Not applicable mean "
+            ),
+            html.A(
+                "here",
+                href="/about#missing-values",
+                **{
+                    "aria-label": (
+                        "here: what Not provided and Not applicable mean (About page)"
+                    ),
+                },
+            ),
+            ".",
+        ],
+        id="missing-values-note",
+        className="small",
+    )
+
+    return [
+        missing_values_note,
+        dbc.Row(
+            [
+                dbc.Col(
+                    create_organism_filter(),
+                    md=4,
+                ),
+                dbc.Col(
+                    create_sample_characteristics_filter(),
+                    md=8,
+                ),
+            ],
+            className="g-3 filter-group-row",
+        ),
+        dbc.Row(
+            [
+                dbc.Col(
+                    create_genotype_sample_type_filter(),
+                    md=12,
+                ),
+            ],
+            className="g-3 filter-group-row",
+        ),
+    ]
+
+
+# ----------------------------------------------------------------------------
+# 2. FOUND DATASET(S)
+# ----------------------------------------------------------------------------
+def create_found_dataset_table():
+    """Create the dataset selection table."""
+    columns = [
+        "Select",
+        "BioProject ID",
+        "Scientific Name (n)",
+        "Underlying Variant (n)",
+        "Sample Type (n)",
+        "Sex (n)",
+        "Groups (n)",
+        "Age (n)",
+    ]
+
+    return html.Div(
+        html.Table(
+            [
+                html.Thead(
+                    html.Tr([html.Th(column, scope="col") for column in columns])
+                ),
+                html.Tbody(id="dataset-table-body"),
+            ],
+            id="dataset-table",
+            **{"aria-labelledby": "dataset-table-label"},
+        ),
+        id="dataset-table-wrapper",
+        style={
+            "maxHeight": "650px",
+            "overflowY": "auto",
+        },
+        role="region",
+        tabIndex=0,
+        **{"aria-label": "Dataset selection table"},
+    )
+
+
+def create_found_datasets_content():
+    """Create the contents of the Found Dataset(s) section."""
+    return [
+        # Dataset count and sample count explanation
+        html.Div(
+            [
+                html.Label(
+                    "Dataset",
+                    id="dataset-table-label",
+                ),
+                html.Span(
+                    id="dataset-count",
+                    style={
+                        "marginLeft": "8px",
+                        "color": "#555",
+                        "fontSize": "0.9em",
+                    },
+                ),
+                html.Span(
+                    " · Values in parentheses, (n), are sample counts.",
+                    id="sample-count-note",
+                    style={
+                        "color": "#555",
+                        "fontSize": "0.9em",
+                    },
+                ),
+            ],
+            style={"marginBottom": "4px"},
+        ),
+        # Notice when results are limited by the data assistant
+        html.Div(
+            [
+                html.Span(
+                    "Showing only the datasets from the data assistant's answer. "
+                ),
+                html.Button(
+                    "Show all datasets",
+                    id="clear-dataset-limit",
+                    n_clicks=0,
+                    className="btn btn-link btn-sm p-0 align-baseline",
+                ),
+            ],
+            id="dataset-limit-notice",
+            hidden=True,
+            className="small mb-2",
+        ),
+        # Dataset table
+        create_found_dataset_table(),
+        # Dataset selection and navigation stores
+        dcc.Store(
+            id="dataset-selected",
+            data=_datasets[0] if _datasets else None,
+        ),
+        dcc.Store(
+            id="selected-gene-store",
+            data=None,
+        ),
+        dcc.Store(
+            id="url-gene-applied",
+            data=False,
+        ),
+        # None means no dataset limit.
+        dcc.Store(
+            id="url-datasets",
+            data=None,
+        ),
+    ]
+
+
+# ----------------------------------------------------------------------------
+# 3. EDIT PLOT PARAMETERS
+# ----------------------------------------------------------------------------
+def create_plot_selection_row():
+    """Create the gene, group, and sample type controls."""
+    return dbc.Row(
+        [
+            dbc.Col(
+                filter_group(
+                    "Gene selection",
+                    label_for="gene-select",
+                    label_id="gene-select-label",
+                    children=[
+                        dcc.Dropdown(
+                            id="gene-select",
+                            # Empty until the user types: the first genes
+                            # alphabetically are unannotated (e.g.
+                            # 0610005C13Rik) and look like nothing is
+                            # annotated.
+                            options=[],
+                            value=[],
+                            placeholder="Type a gene name, e.g. Pkd1",
+                            multi=True,
+                            # The x button clears every selected gene at once.
+                            clearable=True,
+                        ),
+                        html.Small(
+                            "Type a gene name and press Enter or pick it from "
+                            "the list, or paste a list separated by spaces, "
+                            "commas or line breaks. One gene shows a violin "
+                            "plot; 2 to "
+                            f"{_MAX_HEATMAP_GENES} genes show a heatmap.",
+                            id="gene-select-help",
+                            className="form-text",
+                        ),
+                        # Result of a pasted gene list (genes added, names
+                        # not found); announced politely.
+                        html.Div(
+                            id="gene-paste-status",
+                            role="status",
+                            className="form-text",
+                        ),
+                        # Text pasted, or typed and entered with Enter, in
+                        # the gene search box ({"text", "source", "n"}); set
+                        # by assets/gene_paste.js via dash_clientside.set_props.
+                        dcc.Store(id="gene-text-submit"),
+                    ],
+                ),
+                md=4,
+                # Hook for the CSS that hides the dropdown's "Select all"
+                # button.
+                className="gene-select-col",
+            ),
+            dbc.Col(
+                filter_group(
+                    "Groups",
+                    label_for="group-select",
+                    label_id="group-select-label",
+                    children=[
+                        dcc.Dropdown(
+                            id="group-select",
+                            options=[
+                                {"label": group, "value": group}
+                                for group in _initial_genotypes
+                            ],
+                            value=_initial_genotypes,
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            dbc.Col(
+                filter_group(
+                    "Sample type",
+                    label_for="plot-sample-type-select",
+                    label_id="plot-sample-type-label",
+                    children=[
+                        dcc.Dropdown(
+                            id="plot-sample-type-select",
+                            options=sample_type_options,
+                            value=_sample_types,
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+        ],
+        className="g-3 filter-group-row",
+    )
+
+
+def create_plot_options_row():
+    """Create the sex, age, and statistical test controls."""
+    return dbc.Row(
+        [
+            dbc.Col(
+                filter_group(
+                    "Sex",
+                    label_for="plot-sex-select",
+                    label_id="plot-sex-label",
+                    children=[
+                        dcc.Dropdown(
+                            id="plot-sex-select",
+                            options=[
+                                {"label": sex, "value": sex}
+                                for sex in _initial_sexes_for_plot
+                            ],
+                            value=_initial_sexes_for_plot,
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            dbc.Col(
+                filter_group(
+                    "Age",
+                    label_for="plot-age-select",
+                    label_id="plot-age-label",
+                    children=[
+                        dcc.Dropdown(
+                            id="plot-age-select",
+                            options=_initial_age_ranges_for_plot,
+                            value=[
+                                option["value"]
+                                for option in _initial_age_ranges_for_plot
+                            ],
+                            multi=True,
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            dbc.Col(
+                filter_group(
+                    "Statistical test",
+                    label_for="stat-test",
+                    label_id="stat-test-label",
+                    children=[
+                        dcc.Dropdown(
+                            id="stat-test",
+                            options=[
+                                {"label": "No", "value": "no"},
+                                {"label": "Yes", "value": "yes"},
+                            ],
+                            value="yes",
+                            clearable=False,
+                        ),
+                        html.Small(
+                            "Mann-Whitney U for 2 groups, "
+                            "Kruskal-Wallis for 3 or more.",
+                            id="stat-test-help",
+                            className="text-muted d-block mt-2",
+                        ),
+                    ],
+                ),
+                md=4,
+            ),
+            # Heatmap only: which annotation tracks to draw. Separate from
+            # the Sex and Age filters above, which choose the samples.
+            # Hidden for a single gene.
+            dbc.Col(
+                filter_group(
+                    "Heatmap tracks",
+                    label_id="heatmap-tracks-label",
+                    children=[
+                        html.Div(
+                            dbc.Checklist(
+                                id="heatmap-tracks",
+                                options=[
+                                    {"label": "Sex", "value": "sex"},
+                                    {"label": "Age", "value": "age"},
+                                ],
+                                value=["sex", "age"],
+                                inline=True,
+                            ),
+                            role="group",
+                            **{"aria-labelledby": "heatmap-tracks-label"},
+                        ),
+                        html.Small(
+                            "Group is always shown. Untick a track to leave "
+                            "it off the heatmap.",
+                            id="heatmap-tracks-help",
+                            className="text-muted d-block mt-2",
+                        ),
+                    ],
+                ),
+                md=4,
+                id="heatmap-tracks-col",
+                style={"display": "none"},
+            ),
+        ],
+        className="g-3 filter-group-row",
+    )
+
+
+def create_edit_plot_parameters_content():
+    """Create the contents of the Edit Plot Parameters section."""
+    return [
+        create_plot_selection_row(),
+        create_plot_options_row(),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Pre-load initial state so dropdowns are populated on first render
 # ---------------------------------------------------------------------------
 
 try:
     _all_scientific_names = _get_all_scientific_names()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load scientific names from database: %s", exc)
     _all_scientific_names = []
 
 try:
     _all_underlying_variants = _get_all_underlying_variants()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load underlying variants from database: %s", exc)
     _all_underlying_variants = []
 
 try:
     _all_sample_types = _get_all_sample_types()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load sample types from database: %s", exc)
     _all_sample_types = []
 
 try:
     _all_sexes = _get_all_sexes()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load sex values from database: %s", exc)
     _all_sexes = []
 
 try:
     _age_min, _age_max = _get_age_range_bounds()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load age range bounds from database: %s", exc)
     _age_min, _age_max = 0, 365
 
 try:
     _datasets = _get_datasets()
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001
     log.warning("Could not load datasets from database: %s", exc)
     _datasets = []
 
@@ -1043,9 +1761,17 @@ if _datasets:
         _initial_sample_types_for_plot = _get_sample_types_for_dataset(_datasets[0])
         _initial_sexes_for_plot = _get_sexes_for_dataset(_datasets[0])
         _initial_age_ranges_for_plot = _get_age_ranges_for_dataset(_datasets[0])
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         log.warning("Could not load initial plot parameter options: %s", exc)
 
+_sample_types = _initial_sample_types_for_plot
+sample_type_options = [
+    {
+        "label": _readable_sample_type(st),
+        "value": st,
+    }
+    for st in _sample_types
+]
 
 # ---------------------------------------------------------------------------
 # Layout
@@ -1068,655 +1794,45 @@ layout = html.Div(
                 ),
                 html.Section(
                     [
-                        html.Section(
-                            [
-                                section_header(
-                                    title="Dataset Filter",
-                                    tooltip_text=(
-                                        "Use the dataset filters to control which "
-                                        "data are included in your results."
-                                    ),
-                                    header_id="dataset-filter",
-                                    heading_id="dataset-filter-title",
-                                ),
-                                html.P(
-                                    [
-                                        "Some values are shown as Not provided or Not "
-                                        "applicable. Learn what Not provided and Not "
-                                        "applicable mean ",
-                                        html.A(
-                                            "here",
-                                            href="/about#missing-values",
-                                            **{"aria-label": "here: what Not provided and Not applicable mean (About page)"},
-                                        ),
-                                        ".",
-                                    ],
-                                    id="missing-values-note",
-                                    className="small",
-                                ),
-                                # Row 1: Scientific Name | Sex | Age Range (wider)
-                                dbc.Row(
-                                    [
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Scientific name",
-                                                    id="scientific-name-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="scientific-name-select",
-                                                    options=[
-                                                        {
-                                                            "label": name,
-                                                            "value": name,
-                                                        }
-                                                        for name in (
-                                                            _all_scientific_names
-                                                        )
-                                                    ],
-                                                    value=_all_scientific_names,
-                                                    multi=True,
-                                                ),
-                                            ],
-                                            md=3,
-                                        ),
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Sex",
-                                                    id="sex-select-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="sex-select",
-                                                    options=[
-                                                        {"label": s, "value": s}
-                                                        for s in _all_sexes
-                                                    ],
-                                                    value=_all_sexes,
-                                                    multi=True,
-                                                ),
-                                                dbc.Checklist(
-                                                    id="include-unknown-sex",
-                                                    options=[
-                                                        {
-                                                            "label": (
-                                                                "Include datasets with sex "
-                                                                "Not provided or "
-                                                                "Not applicable"
-                                                            ),
-                                                            "value": "include",
-                                                        }
-                                                    ],
-                                                    value=["include"],
-                                                    className="mt-2",
-                                                ),
-                                            ],
-                                            md=3,
-                                        ),
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Age range",
-                                                    className="fw-semibold",
-                                                ),
-                                                html.Div(
-                                                    [
-                                                        # Minimum – maximum stay on one line;
-                                                        # the unit wraps below them when narrow.
-                                                        html.Div(
-                                                            [
-                                                                html.Label(
-                                                                    "Minimum",
-                                                                    htmlFor="age-min-input",
-                                                                    className="visually-hidden",
-                                                                ),
-                                                                dcc.Input(
-                                                                    id="age-min-input",
-                                                                    type="text",
-                                                                    inputMode="numeric",
-                                                                    debounce=True,
-                                                                    value=_age_min,
-                                                                    style={
-                                                                        "flex": "1 1 0",
-                                                                        "minWidth": "3rem",
-                                                                    },
-                                                                ),
-                                                                html.Span(
-                                                                    "–",
-                                                                    className="px-1",
-                                                                ),
-                                                                html.Label(
-                                                                    "Maximum",
-                                                                    htmlFor="age-max-input",
-                                                                    className="visually-hidden",
-                                                                ),
-                                                                dcc.Input(
-                                                                    id="age-max-input",
-                                                                    type="text",
-                                                                    inputMode="numeric",
-                                                                    debounce=True,
-                                                                    value=_age_max,
-                                                                    style={
-                                                                        "flex": "1 1 0",
-                                                                        "minWidth": "3rem",
-                                                                    },
-                                                                ),
-                                                            ],
-                                                            className=(
-                                                                "d-flex align-items-center gap-2"
-                                                            ),
-                                                            style={"flex": "1 1 8rem"},
-                                                        ),
-                                                        # Unit label and dropdown wrap together
-                                                        # (label above dropdown if narrower).
-                                                        html.Div(
-                                                            [
-                                                                html.Label(
-                                                                    "Unit",
-                                                                    id="age-unit-label",
-                                                                    className=(
-                                                                        "fw-semibold "
-                                                                        "text-nowrap"
-                                                                    ),
-                                                                ),
-                                                                dcc.Dropdown(
-                                                                    id="age-unit",
-                                                                    options=[
-                                                                        {
-                                                                            "label": "days",
-                                                                            "value": "days",
-                                                                        },
-                                                                        {
-                                                                            "label": "weeks",
-                                                                            "value": "weeks",
-                                                                        },
-                                                                        {
-                                                                            "label": "months",
-                                                                            "value": "months",
-                                                                        },
-                                                                        {
-                                                                            "label": "years",
-                                                                            "value": "years",
-                                                                        },
-                                                                    ],
-                                                                    value="days",
-                                                                    clearable=False,
-                                                                    style={
-                                                                        "flex": "1.3 1 0",
-                                                                        "minWidth": "110px",
-                                                                    },
-                                                                ),
-                                                            ],
-                                                            className=(
-                                                                "d-flex flex-wrap "
-                                                                "align-items-center gap-2"
-                                                            ),
-                                                            style={
-                                                                "flex": "1.3 1 9rem"
-                                                            },
-                                                        ),
-                                                    ],
-                                                    className=(
-                                                        "d-flex flex-wrap align-items-center "
-                                                        "gap-2 mt-1"
-                                                    ),
-                                                ),
-                                                dcc.Store(
-                                                    id="age-range-days",
-                                                    data=[_age_min, _age_max],
-                                                ),
-                                                dbc.Checklist(
-                                                    id="include-unknown-age",
-                                                    options=[
-                                                        {
-                                                            "label": (
-                                                                "Include datasets with age "
-                                                                "Not provided or "
-                                                                "Not applicable"
-                                                            ),
-                                                            "value": "include",
-                                                        }
-                                                    ],
-                                                    value=["include"],
-                                                    className="mt-2",
-                                                ),
-                                            ],
-                                            md=6,
-                                        ),
-                                    ],
-                                    className="g-3 mb-3",
-                                ),
-                                # Row 2: Underlying Variant | Sample Type
-                                dbc.Row(
-                                    [
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Underlying variant",
-                                                    id="underlying-variant-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="underlying-variant-select",
-                                                    options=[
-                                                        {
-                                                            "label": v,
-                                                            "value": v,
-                                                        }
-                                                        for v in (
-                                                            _all_underlying_variants
-                                                        )
-                                                    ],
-                                                    value=_all_underlying_variants,
-                                                    multi=True,
-                                                ),
-                                                dbc.Checklist(
-                                                    id="include-unknown-variant",
-                                                    options=[
-                                                        {
-                                                            "label": (
-                                                                "Include datasets with underlying variant "
-                                                                "Not provided or "
-                                                                "Not applicable"
-                                                            ),
-                                                            "value": "include",
-                                                        }
-                                                    ],
-                                                    value=["include"],
-                                                    className="mt-2",
-                                                ),
-                                                dbc.Checklist(
-                                                    id="require-wildtype",
-                                                    options=[
-                                                        {
-                                                            "label": (
-                                                                "Only include datasets with "
-                                                                "matching wild-type samples"
-                                                            ),
-                                                            "value": "require",
-                                                        }
-                                                    ],
-                                                    value=[],
-                                                    className="mt-1",
-                                                ),
-                                            ],
-                                            md=6,
-                                        ),
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Sample type",
-                                                    id="sample-type-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="sample-type-select",
-                                                    options=[
-                                                        {
-                                                            "label": (
-                                                                _readable_sample_type(
-                                                                    st
-                                                                )
-                                                            ),
-                                                            "value": st,
-                                                        }
-                                                        for st in (_all_sample_types)
-                                                    ],
-                                                    value=_all_sample_types,
-                                                    multi=True,
-                                                ),
-                                            ],
-                                            md=6,
-                                        ),
-                                    ],
-                                    className="g-3 mb-3",
-                                ),
-                            ],
-                            className="section-card",
+                        collapsible_section(
+                            title="Dataset Filter",
+                            section_id="dataset-filter-panel",
+                            tooltip_text=(
+                                "Use the dataset filters to control which "
+                                "data are included in your results."
+                            ),
+                            header_id="dataset-filter",
+                            heading_id="dataset-filter-title",
+                            initially_open=True,
+                            className="dataset-filter-card",
+                            children=create_dataset_filter_content(),
                         ),
-                        html.Div(
-                            [
-                                html.Div(
-                                    [
-                                        section_header(
-                                            "Found Dataset(s)",
-                                            header_id="found-dataset-heading",
-                                        ),
-                                        html.Label("Dataset", id="dataset-table-label"),
-                                        html.Span(
-                                            id="dataset-count",
-                                            style={
-                                                "marginLeft": "8px",
-                                                "color": "#555",
-                                                "fontSize": "0.9em",
-                                            },
-                                        ),
-                                        # Same muted style as the count, so the
-                                        # (n) explanation reads as part of that line.
-                                        html.Span(
-                                            " · Values in parentheses, (n), are "
-                                            "sample counts.",
-                                            id="sample-count-note",
-                                            style={
-                                                "color": "#555",
-                                                "fontSize": "0.9em",
-                                            },
-                                        ),
-                                    ],
-                                    style={"marginBottom": "4px"},
-                                ),
-                                html.Div(
-                                    [
-                                        html.Span(
-                                            "Showing only the datasets from the "
-                                            "data assistant's answer. "
-                                        ),
-                                        html.Button(
-                                            "Show all datasets",
-                                            id="clear-dataset-limit",
-                                            n_clicks=0,
-                                            className=(
-                                                "btn btn-link btn-sm p-0 align-baseline"
-                                            ),
-                                        ),
-                                    ],
-                                    id="dataset-limit-notice",
-                                    hidden=True,
-                                    className="small mb-2",
-                                ),
-                                html.Div(
-                                    html.Table(
-                                        [
-                                            html.Thead(
-                                                html.Tr(
-                                                    [
-                                                        html.Th("Select", scope="col"),
-                                                        html.Th(
-                                                            "BioProject ID", scope="col"
-                                                        ),
-                                                        html.Th(
-                                                            "Scientific Name (n)",
-                                                            scope="col",
-                                                        ),
-                                                        html.Th(
-                                                            "Underlying Variant (n)",
-                                                            scope="col",
-                                                        ),
-                                                        html.Th(
-                                                            "Sample Type (n)",
-                                                            scope="col",
-                                                        ),
-                                                        html.Th("Sex (n)", scope="col"),
-                                                        html.Th(
-                                                            "Groups (n)", scope="col"
-                                                        ),
-                                                        html.Th("Age (n)", scope="col"),
-                                                    ]
-                                                )
-                                            ),
-                                            html.Tbody(id="dataset-table-body"),
-                                        ],
-                                        id="dataset-table",
-                                        **{"aria-labelledby": "dataset-table-label"},
-                                    ),
-                                    id="dataset-table-wrapper",
-                                    style={"maxHeight": "650px", "overflowY": "auto"},
-                                    role="region",
-                                    tabIndex=0,
-                                    **{"aria-label": "Dataset selection table"},
-                                ),
-                                dcc.Store(
-                                    id="dataset-selected",
-                                    data=_datasets[0] if _datasets else None,
-                                ),
-                                dcc.Store(id="url-gene-applied", data=False),
-                                # Datasets a chat link limited the table to
-                                # (None = no limit).
-                                dcc.Store(id="url-datasets", data=None),
-                            ],
-                            className="section-card",
-                            style={"marginBottom": "16px"},
+                        collapsible_section(
+                            title="Found Dataset(s)",
+                            section_id="found-datasets-panel",
+                            initially_open=True,
+                            children=create_found_datasets_content(),
+                            className="found-datasets-card",
+                        ),
+                        collapsible_section(
+                            title="Edit Plot Parameters",
+                            section_id="edit-plot-parameters-panel",
+                            tooltip_text=(
+                                "Customize how your selected dataset "
+                                "is displayed by adjusting the plotting options below."
+                            ),
+                            header_id="edit-plot-parameters",
+                            heading_id="edit-plot-parameters-title",
+                            initially_open=True,
+                            className="plot-parameters-card",
+                            children=create_edit_plot_parameters_content(),
                         ),
                     ],
-                    className="section-card",
                     **{"aria-labelledby": "dataset-filters-heading"},
                     style={"marginBottom": "32px"},
                 ),
                 html.Section(
                     [
-                        html.Section(
-                            [
-                                section_header(
-                                    title="Edit Plot Parameters",
-                                    tooltip_text=(
-                                        "Customize how your selected dataset "
-                                        "is displayed by adjusting the plotting"
-                                        " options below."
-                                    ),
-                                    header_id="edit-plot-parameters",
-                                    heading_id="edit-plot-parameters-title",
-                                ),
-                                # Row 1: Gene | Group | Sample Type
-                                dbc.Row(
-                                    [
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Gene selection",
-                                                    id="gene-select-label",
-                                                    htmlFor="gene-select",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="gene-select",
-                                                    # Empty until the user types:
-                                                    # the first genes alphabetically
-                                                    # are unannotated (e.g.
-                                                    # 0610005C13Rik) and look like
-                                                    # nothing is annotated.
-                                                    options=[],
-                                                    value=[],
-                                                    placeholder=(
-                                                        "Type a gene name, e.g. Pkd1"
-                                                    ),
-                                                    multi=True,
-                                                    # The x button clears every
-                                                    # selected gene at once.
-                                                    clearable=True,
-                                                ),
-                                                html.Small(
-                                                    "Type to search, then pick "
-                                                    "one or more genes. One "
-                                                    "gene shows a violin "
-                                                    "plot; 2 to "
-                                                    f"{_MAX_HEATMAP_GENES} "
-                                                    "genes show a heatmap.",
-                                                    id="gene-select-help",
-                                                    className="form-text",
-                                                ),
-                                            ],
-                                            md=4,
-                                            # Hook for the CSS that hides the
-                                            # dropdown's "Select all" button.
-                                            className="gene-select-col",
-                                        ),
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Groups",
-                                                    id="group-select-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="group-select",
-                                                    options=[
-                                                        {"label": g, "value": g}
-                                                        for g in _initial_genotypes
-                                                    ],
-                                                    value=_initial_genotypes,
-                                                    multi=True,
-                                                ),
-                                            ],
-                                            md=4,
-                                        ),
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Sample type",
-                                                    id="plot-sample-type-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="plot-sample-type-select",
-                                                    options=[
-                                                        {
-                                                            "label": _readable_sample_type(
-                                                                st
-                                                            ),
-                                                            "value": st,
-                                                        }
-                                                        for st in (
-                                                            _initial_sample_types_for_plot
-                                                        )
-                                                    ],
-                                                    value=(
-                                                        _initial_sample_types_for_plot
-                                                    ),
-                                                    multi=True,
-                                                ),
-                                            ],
-                                            md=4,
-                                        ),
-                                    ],
-                                    className="g-3 mb-3",
-                                ),
-                                # Row 2: Sex | Age | Add statistics
-                                dbc.Row(
-                                    [
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Sex",
-                                                    id="plot-sex-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="plot-sex-select",
-                                                    options=[
-                                                        {"label": s, "value": s}
-                                                        for s in _initial_sexes_for_plot
-                                                    ],
-                                                    value=_initial_sexes_for_plot,
-                                                    multi=True,
-                                                ),
-                                            ],
-                                            md=4,
-                                        ),
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Age",
-                                                    id="plot-age-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="plot-age-select",
-                                                    options=(
-                                                        _initial_age_ranges_for_plot
-                                                    ),
-                                                    value=[
-                                                        opt["value"]
-                                                        for opt in (
-                                                            _initial_age_ranges_for_plot
-                                                        )
-                                                    ],
-                                                    multi=True,
-                                                ),
-                                            ],
-                                            md=4,
-                                        ),
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Add statistics",
-                                                    id="stat-test-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                dcc.Dropdown(
-                                                    id="stat-test",
-                                                    options=[
-                                                        {"label": "No", "value": "no"},
-                                                        {
-                                                            "label": "Yes",
-                                                            "value": "yes",
-                                                        },
-                                                    ],
-                                                    value="no",
-                                                    clearable=False,
-                                                ),
-                                                html.Small(
-                                                    "Mann-Whitney U for 2 groups, "
-                                                    "Kruskal-Wallis for 3 or more.",
-                                                    id="stat-test-help",
-                                                    className="text-muted",
-                                                ),
-                                            ],
-                                            md=4,
-                                        ),
-                                        # Heatmap only: which annotation tracks
-                                        # to draw. Separate from the Sex and
-                                        # Age filters above, which choose the
-                                        # samples. Hidden for a single gene.
-                                        dbc.Col(
-                                            [
-                                                html.Label(
-                                                    "Heatmap tracks",
-                                                    id="heatmap-tracks-label",
-                                                    className="fw-semibold",
-                                                ),
-                                                html.Div(
-                                                    dbc.Checklist(
-                                                        id="heatmap-tracks",
-                                                        options=[
-                                                            {
-                                                                "label": "Sex",
-                                                                "value": "sex",
-                                                            },
-                                                            {
-                                                                "label": "Age",
-                                                                "value": "age",
-                                                            },
-                                                        ],
-                                                        value=["sex", "age"],
-                                                        inline=True,
-                                                    ),
-                                                    role="group",
-                                                    **{
-                                                        "aria-labelledby": (
-                                                            "heatmap-tracks-label"
-                                                        )
-                                                    },
-                                                ),
-                                                html.Small(
-                                                    "Group is always shown. "
-                                                    "Untick a track to leave it "
-                                                    "off the heatmap.",
-                                                    id="heatmap-tracks-help",
-                                                    className="text-muted",
-                                                ),
-                                            ],
-                                            md=4,
-                                            id="heatmap-tracks-col",
-                                            style={"display": "none"},
-                                        ),
-                                    ],
-                                    className="g-3 mb-3",
-                                ),
-                            ],
-                            className="section-card",
-                        ),
                         html.Div(
                             [
                                 dbc.Button(
@@ -1736,7 +1852,7 @@ layout = html.Div(
                                     style={"display": "none"},
                                 ),
                             ],
-                            className="my-4 d-flex justify-content-center",
+                            className="mt-2 mb-4 d-flex justify-content-center",
                         ),
                         html.Section(
                             [
@@ -1769,6 +1885,20 @@ layout = html.Div(
                                                 "width": "100%",
                                                 "minHeight": "450px",
                                             },
+                                        ),
+                                        html.Div(
+                                            [
+                                                dbc.Spinner(color="#1F7A4D", size="lg"),
+                                                html.P(
+                                                    "Updating Plot...",
+                                                    className=(
+                                                        "loading-message mt-2 mb-0"
+                                                    ),
+                                                ),
+                                            ],
+                                            id="plot-loading-overlay",
+                                            className="plot-loading-overlay",
+                                            style={"display": "flex"},
                                         ),
                                         # Text description of the plot, incl.
                                         # the stats result; role=status so
@@ -1812,6 +1942,21 @@ layout = html.Div(
                                                 )
                                             },
                                         ),
+                                        # Table overlay belongs INSIDE table-container.
+                                        html.Div(
+                                            [
+                                                dbc.Spinner(color="#1F7A4D", size="lg"),
+                                                html.P(
+                                                    "Updating table...",
+                                                    className=(
+                                                        "loading-message mt-2 mb-0"
+                                                    ),
+                                                ),
+                                            ],
+                                            id="table-loading-overlay",
+                                            className="plot-loading-overlay",
+                                            style={"display": "none"},
+                                        ),
                                     ],
                                     id="table-container",
                                     style={"display": "none"},
@@ -1830,9 +1975,8 @@ layout = html.Div(
         # ---- Contact, partner logos, and version footer ----
         footer(),
     ],
-    className="charts-page",
+    className="analysis-page",
 )
-
 
 # ---------------------------------------------------------------------------
 # Clientside callback: toggle button -> switch plot / table view
@@ -2012,7 +2156,7 @@ def apply_url_filters(url_search):
 )
 def clear_dataset_limit(_n_clicks):
     """Drop the chat answer's dataset limit so every matching dataset shows."""
-    return None
+    return
 
 
 # ---------------------------------------------------------------------------
@@ -2083,29 +2227,157 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 
 @callback(
     Output("gene-select", "options"),
+    Output("gene-select", "value", allow_duplicate=True),
+    Output("gene-select", "search_value"),
+    Output("gene-paste-status", "children"),
     Input("gene-select", "search_value"),
+    Input("gene-text-submit", "data"),
+    Input("dataset-selected", "data"),
     State("gene-select", "value"),
     State("url", "search"),
+    prevent_initial_call="initial_duplicate",
 )
-def filter_gene_options(search, current_genes, url_search):
-    """Return matching genes while keeping the selected genes visible.
+def update_gene_search(search, submitted, bioproject, current_genes, url_search):
+    """Handle the gene search box: list matches, or add pasted/entered genes.
+
+    One callback sets the options and the value together: Dash 4's dropdown
+    drops any selected value that is not among its options, so genes sent
+    without matching options were removed again on the client.
+    """
+    return gene_search_update(
+        ctx.triggered_id, search, submitted, bioproject, current_genes, url_search
+    )
+
+
+def gene_search_update(
+    trigger, search, submitted, bioproject, current_genes, url_search
+):
+    """Return (options, value, search_value, status) for update_gene_search.
+
+    Genes are added only when assets/gene_paste.js submits text through the
+    gene-text-submit store, i.e. on paste or Enter in the search box. Typing
+    only searches, even with spaces or commas, so typing "Pkd1 " no longer
+    adds Pkd1 by itself; typing clears an earlier paste report.
+    """
+    value = new_search = status = no_update
+    if trigger == "gene-text-submit" and submitted:
+        value, new_search, status = add_pasted_genes(
+            submitted.get("text", ""),
+            bioproject,
+            current_genes,
+            submitted.get("source", "paste"),
+        )
+    elif trigger == "gene-select" and search:
+        status = ""
+    genes = current_genes if value is no_update else value
+    shown_search = search if new_search is no_update else new_search
+    options = filter_gene_options(shown_search, bioproject, genes, url_search)
+    return options, value, new_search, status
+
+
+def filter_gene_options(search, bioproject, current_genes, url_search):
+    """Return matching genes in the selected dataset, keeping selected genes
+    visible.
 
     Nothing is listed until the user types: an empty search returns only the
     genes already selected (or from the URL), not the first 50 alphabetically.
+    Only genes with expression data in the selected dataset are listed.
 
     Genes supplied in the URL are also included so that genes selected
     from the landing-page search or a shared link remain visible in the
-    dropdown when the charts page loads.
+    dropdown when the Analysis page loads.
     """
-    genes = _search_genes(search) if search else []
+    # A pasted list ("Pkd1, Pkd2") is handled by add_pasted_genes; it is not
+    # a prefix of any gene name, so skip the search query.
+    is_query = bool(search) and not _has_gene_separator(search)
+    genes = _search_genes(search, bioproject) if is_query else []
 
-    genes_to_keep = list(
-        dict.fromkeys(_as_gene_list(current_genes) + _resolve_url_genes(url_search))
+    genes_to_keep = _genes_in_dataset(
+        list(
+            dict.fromkeys(
+                _as_gene_list(current_genes)
+                + _resolve_url_genes(url_search, bioproject)
+            )
+        ),
+        bioproject,
     )
 
     genes = genes_to_keep + [gene for gene in genes if gene not in genes_to_keep]
 
     return [{"label": gene, "value": gene} for gene in genes]
+
+
+def add_pasted_genes(text, bioproject, current_genes, source="paste"):
+    """Add the genes named in pasted or entered text.
+
+    text is split on commas, semicolons and whitespace (one name or a
+    list). Every name that matches a gene (case-insensitive, exact) with
+    expression data in the selected dataset is added after the genes
+    already selected, and the search box is cleared. Only exact names are
+    added: pressing Enter on a partial name ("Pkd") adds nothing, unlike
+    Dash's own Enter, which picked the first option shown.
+
+    The status line below the help text reports the other names in two
+    groups: real genes with no data in the selected dataset, and names that
+    match no gene at all. Genes outside the dataset are not added: the
+    dropdown only offers dataset genes, so Dash 4 would drop them again.
+
+    When nothing is added the text stays in the search box to fix. A single
+    pasted name that is no gene is treated as a search, without a report.
+    source is "paste" or "enter" (from assets/gene_paste.js).
+    """
+    names = _split_gene_list(text)
+    if not names:
+        return no_update, no_update, no_update
+    # A paste never reached the box (gene_paste.js cancels it), so put the
+    # text there when it is kept; after Enter it is there already.
+    kept_search = " ".join(names) if source == "paste" else no_update
+
+    # Match within the dataset first: the gene table holds mouse and human
+    # genes, and only the dataset's own spelling ("PKD1" in a human dataset,
+    # "Pkd1" in a mouse one) survives as a dropdown option.
+    found = _resolve_gene_names(names, bioproject) if bioproject else []
+    found_lower = {g.lower() for g in found}
+    rest = [n for n in names if n.lower() not in found_lower]
+    # Names left over are real genes of another dataset, or no gene at all.
+    elsewhere = _resolve_gene_names(rest)
+    elsewhere_lower = {g.lower() for g in elsewhere}
+    not_in_dataset = elsewhere
+    unknown = [n for n in rest if n.lower() not in elsewhere_lower]
+
+    if not found and not not_in_dataset and len(names) == 1 and source == "paste":
+        return no_update, kept_search, ""
+
+    report = _pasted_genes_not_added_report(not_in_dataset, unknown)
+    if not found:
+        return no_update, kept_search, "No genes added." + report
+
+    current = _as_gene_list(current_genes)
+    new_genes = [g for g in found if g not in current]
+    if new_genes:
+        status = f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
+    elif len(found) == 1:
+        status = f"{found[0]} is already selected."
+    else:
+        status = "All of these genes are already selected."
+    return current + new_genes, "", status + report
+
+
+def _pasted_genes_not_added_report(not_in_dataset, unknown):
+    """Describe pasted names that were not added, for the status line.
+
+    Genes that exist but have no data in the selected dataset are listed
+    apart from names that match no gene. Run-together names (e.g.
+    "AppApoe") show up among the unknown names as typed, which is enough to
+    spot the missing separator; they are not split by guessing, since
+    all-capital human symbols give no boundary to split on.
+    """
+    report = ""
+    if not_in_dataset:
+        report += f" Not in this dataset: {', '.join(not_in_dataset)}."
+    if unknown:
+        report += f" Unknown gene names: {', '.join(unknown)}."
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -2140,8 +2412,10 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     - On every subsequent dataset change, whatever genes the user currently
       has selected are preserved, rather than resetting to the first
       alphabetical gene or re-applying the original URL params.
+    - Genes with no expression data in the selected dataset are dropped.
     - With neither, the gene box stays empty until the user types a gene.
     """
+
     if not bioproject:
         return [], [], [], [], [], [], [], [], [], url_gene_applied
 
@@ -2151,13 +2425,16 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     age_range_opts = _get_age_ranges_for_dataset(bioproject)
 
     # No default gene: the box stays empty unless the URL (home-page search
-    # or chat link) or the user's current choice supplies genes.
+    # or chat link) or the user's current choice supplies genes. Genes not
+    # in the selected dataset are dropped.
     current = _as_gene_list(current_genes)
     if not url_gene_applied:
-        default_genes = _resolve_url_genes(url_search) or current
+        default_genes = _genes_in_dataset(
+            _resolve_url_genes(url_search, bioproject) or current, bioproject
+        )
         gene_applied = True
     else:
-        default_genes = current
+        default_genes = _genes_in_dataset(current, bioproject)
         gene_applied = url_gene_applied
 
     return (
@@ -2238,6 +2515,13 @@ def _available_tracks(selected_sexes, selected_age_ranges):
     Input("heatmap-tracks", "value"),
     State("group-select", "options"),
     State("plot-age-select", "options"),
+    running=[
+        (
+            Output("plot-loading-overlay", "style"),
+            {"display": "flex"},
+            {"display": "none"},
+        )
+    ],
 )
 def update_plot(
     bioproject,
@@ -2315,7 +2599,7 @@ def update_plot(
 
     y_min, y_max = _get_tpm_range(bioproject, gene)
     pad = (y_max - y_min) * 0.05 if y_max > y_min else 0.5
-    fig.update_layout(yaxis=dict(range=[y_min - pad, y_max + pad]))
+    fig.update_layout(yaxis={"range": [y_min - pad, y_max + pad]})
 
     caption = _plot_caption(gene, group_order, df, show_stats)
     return fig, meta, caption, _VIOLIN_GRAPH_STYLE, ""
@@ -2593,6 +2877,13 @@ def _plot_caption(gene, group_order, df, show_stats):
     Input("plot-sex-select", "value"),
     Input("plot-age-select", "value"),
     Input("stat-test", "value"),
+    running=[
+        (
+            Output("table-loading-overlay", "style"),
+            {"display": "flex"},
+            {"display": "none"},
+        )
+    ],
 )
 def update_table(
     bioproject,
@@ -2620,7 +2911,12 @@ def update_table(
         or not selected_sexes
         or not selected_age_ranges
     ):
-        return "No data to display. Select a dataset, gene, and groups.", [], [], ""
+        return (
+            "No data to display. Select a dataset, gene, and groups.",
+            [],
+            [],
+            "",
+        )
 
     show_stats = add_stats == "yes"
     if len(genes) > _MAX_HEATMAP_GENES:
@@ -2640,7 +2936,12 @@ def update_table(
         bioproject, gene, selected_sample_types, selected_sexes, selected_age_ranges
     )
     if df.empty:
-        return "No expression data found for the current selection.", [], [], ""
+        return (
+            "No expression data found for the current selection.",
+            [],
+            [],
+            "",
+        )
 
     df = df[df["genotype"].isin(selected_groups)]
 
@@ -2898,7 +3199,6 @@ def _stats_sentence(df, group_order):
 
 def _table_heading(gene, bioproject, group_order, df, show_stats):
     """Build the table title line plus a smaller subtitle line.
-
     Mirrors the plot title: e.g. "Pkd2 expression by group" over
     "Dataset PRJNA1 · 10 samples · 3 groups · Kruskal-Wallis, p=0.0349".
     The title names the table (aria-labelledby); the subtitle has

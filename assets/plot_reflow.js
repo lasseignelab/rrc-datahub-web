@@ -1,5 +1,5 @@
 /*
- * Charts plot: narrow-screen layout (WCAG 1.4.10 Reflow, 400% zoom).
+ * Analysis page plot: narrow-screen layout (WCAG 1.4.10 Reflow, 400% zoom).
  *
  * Violin plot: below NARROW_PX the plot's tick labels wrap onto several
  * lines and carry each group's n, the legend is hidden (the axis now names
@@ -27,7 +27,8 @@
     // the narrow layout is applied so they can be restored.
     var KEYS = [
         "xaxis.ticktext", "xaxis.tickangle", "showlegend", "font.size",
-        "title.text", "margin.l", "margin.r", "margin.t", "margin.b"
+        "title.text", "margin.l", "margin.r", "margin.t", "margin.b",
+        "legend.yref", "legend.orientation", "meta"
     ];
 
     function getPath(obj, path) {
@@ -47,30 +48,164 @@
     }
 
     // "Pkhd1Cre; Pkd2 F/F (n=3)" -> "Pkhd1Cre;<br>Pkd2 F/F<br>(n=3)"
-    function wrapLabel(name) {
-        return String(name).replace(/; /g, ";<br>").replace(/ \(n=/, "<br>(n=");
+    function wrapLabel(name, maxWidth) {
+        maxWidth = maxWidth || 24;
+
+        var text = String(name);
+        var countMatch = text.match(/ \(n=\d+\)$/);
+        var count = countMatch ? countMatch[0] : "";
+
+        if (count) {
+            text = text.slice(0, -count.length);
+        }
+
+        var words = text.split(" ");
+        var lines = [];
+        var currentLine = "";
+
+        words.forEach(function (word) {
+            // Break unusually long words without removing any characters.
+            while (word.length > maxWidth) {
+                if (currentLine) {
+                    lines.push(currentLine);
+                    currentLine = "";
+                }
+                lines.push(word.slice(0, maxWidth));
+                word = word.slice(maxWidth);
+            }
+
+            if (!word) { return; }
+
+            var candidate = currentLine
+                ? currentLine + " " + word
+                : word;
+
+            if (candidate.length > maxWidth && currentLine) {
+                lines.push(currentLine);
+                currentLine = word;
+            } else {
+                currentLine = candidate;
+            }
+        });
+
+        if (currentLine) {
+            lines.push(currentLine);
+        }
+
+        if (count) {
+            lines.push(count.trim());
+        }
+
+        return lines.join("<br>");
+    }
+
+    // Violin x-axis labels: px per character at the narrow layout's 11px
+    // font, the fewest characters per line worth wrapping to (below that
+    // the axis shows numbers and a numbered key lists the groups), and the
+    // width each group needs before the server (desktop) layout is used.
+    var NARROW_CHAR_PX = 6.5;
+    var MIN_WRAP_CHARS = 8;
+    var MIN_WIDE_SLOT_PX = 120;
+    // Narrow violin height besides the x-axis labels and key: top margin
+    // and title (110), a usable plot area (260) and the axis title (60).
+    var NARROW_VIOLIN_FIXED_PX = 430;
+    // Height of one line of the numbered key, and of its title row, in px.
+    var KEY_LINE_PX = 16;
+    var KEY_TITLE_PX = 30;
+    // Class that drops the 16:9 plot box while the narrow violin layout
+    // sets the graph's height (see style.css).
+    var TALL_CLASS = "plot-tall";
+    // Horizontal room the y axis and margins take, in px.
+    var NARROW_SIDE_PX = 65;
+    var WIDE_SIDE_PX = 110;
+
+    function violinTraces(plotEl) {
+        return (plotEl.data || []).filter(function (t) {
+            return t.type === "violin";
+        });
+    }
+
+    // Width each group gets on the x axis, from the box width (not the
+    // drawn plot, whose margins change with the layout).
+    function slotWidth(plotEl, sidePx) {
+        var n = violinTraces(plotEl).length;
+        return n ? (plotEl.clientWidth - sidePx) / n : Infinity;
+    }
+
+    // Too little room per group to wrap the labels readably (e.g. many
+    // groups at 400% zoom)?
+    function needsKey(plotEl) {
+        return Math.floor(slotWidth(plotEl, NARROW_SIDE_PX) / NARROW_CHAR_PX) <
+            MIN_WRAP_CHARS;
+    }
+
+    // Original violin names (before any numbering), by trace index.
+    function violinOriginalName(plotEl, t, i) {
+        var previous = plotEl._reflowNames || {};
+        return String(previous[i] !== undefined ? previous[i] : t.name);
     }
 
     function narrowLayout(plotEl) {
-        var violins = (plotEl.data || []).filter(function (t) {
-            return t.type === "violin";
+        var violins = violinTraces(plotEl);
+        var keyed = needsKey(plotEl);
+        var chars = Math.floor(slotWidth(plotEl, NARROW_SIDE_PX) / NARROW_CHAR_PX);
+        // Wrap each label to the width its group gets, so neighbouring
+        // labels never overlap. With no room to wrap, number the groups on
+        // the axis; the legend becomes a numbered key of the full names.
+        var ticktext = violins.map(function (t, i) {
+            return keyed
+                ? String(i + 1)
+                : wrapLabel(violinOriginalName(plotEl, t, (plotEl.data || []).indexOf(t)), chars);
         });
-        var ticktext = violins.map(function (t) { return wrapLabel(t.name); });
-        var maxLines = ticktext.reduce(function (m, t) {
-            return Math.max(m, t.split("<br>").length);
-        }, 1);
         var title = getPath(plotEl.layout, "title.text") || "";
+        var extraPx = keyed
+            ? KEY_TITLE_PX + violinKeyNames(plotEl).values.reduce(function (n, v) {
+                return n + v.split("<br>").length;
+            }, 0) * KEY_LINE_PX
+            : ticktext.reduce(function (m, t) {
+                return Math.max(m, t.split("<br>").length * 14);
+            }, 0);
+        plotEl._narrowViolinHeight = Math.round(NARROW_VIOLIN_FIXED_PX + extraPx);
+        // The server layout turns on x-axis automargin, so the bottom margin
+        // grows to fit the labels and the axis title below them; the key is
+        // anchored to the bottom of the figure, below the axis title.
         return {
             "xaxis.ticktext": ticktext,
             "xaxis.tickangle": 0,
-            "showlegend": false,
+            "showlegend": keyed,
+            "legend.orientation": "v",
+            "legend.yref": keyed ? "container" : "paper",
             "font.size": 11,
             "title.text": title.split(SEP).join("</sup><br><sup>"),
             "margin.l": 55,
             "margin.r": 10,
             "margin.t": 110,
-            "margin.b": 45 + 14 * maxLines
+            "margin.b": 40,
+            "meta": NARROW_META
         };
+    }
+
+    // Numbered key entries ("1. name", wrapped to the plot's width) for the
+    // violin traces, or the original names back when no key is needed.
+    function violinKeyNames(plotEl) {
+        var keyed = needsKey(plotEl);
+        var maxChars = legendMaxChars(plotEl);
+        var indices = [];
+        var values = [];
+        var originals = {};
+        var number = 0;
+        (plotEl.data || []).forEach(function (t, i) {
+            if (t.type !== "violin") { return; }
+            number += 1;
+            var name = violinOriginalName(plotEl, t, i);
+            originals[i] = name;
+            indices.push(i);
+            values.push(keyed
+                ? number + ". " + wrapLabel(name, maxChars - 4).split("<br>")
+                    .join("<br>    ")
+                : name);
+        });
+        return { indices: indices, values: values, originals: originals, keyed: keyed };
     }
 
     // Heatmap layout keys this file changes (saved and restored as above).
@@ -251,7 +386,20 @@
         if (isHeatmap(plotEl)) {
             return getPath(plotEl.layout, "meta") === NARROW_META;
         }
-        return getPath(plotEl.layout, "showlegend") === false;
+        return getPath(plotEl.layout, "meta") === NARROW_META;
+    }
+
+    // Narrow violin layout: drop the 16:9 box and give the graph the height
+    // its labels need; on leaving it, hand the size back to the CSS.
+    function setViolinBox(plotEl, narrow) {
+        var wrapper = document.getElementById("expression-plot");
+        var box = document.getElementById("plot-container");
+        if (box) { box.classList.toggle(TALL_CLASS, narrow); }
+        if (wrapper) {
+            wrapper.style.height = narrow && plotEl._narrowViolinHeight
+                ? plotEl._narrowViolinHeight + "px"
+                : "";
+        }
     }
 
     // The graph's wrapper has an inline height for the heatmap; keep it in
@@ -291,6 +439,10 @@
                 (needsResize(plotEl) || !getPath(plotEl.layout, "width"))) {
                 plotEl._reflowResizeTries = (plotEl._reflowResizeTries || 0) + 1;
                 return window.Plotly.relayout(plotEl, sizeUpdate(plotEl));
+            }
+            // The violin box may have changed height (setViolinBox); fit it.
+            if (!isHeatmap(plotEl) && window.Plotly.Plots) {
+                return window.Plotly.Plots.resize(plotEl);
             }
             return null;
         }).then(function () {
@@ -526,6 +678,29 @@
         });
     }
 
+    // Apply the narrow violin layout (labels or numbered key) for the
+    // current width.
+    function applyNarrowViolin(plotEl, narrow) {
+        var key = violinKeyNames(plotEl);
+        plotEl._narrowWidth = plotEl.clientWidth;
+        setViolinBox(plotEl, true);
+        // Plotly keeps the bottom room it reserved for a legend anchored to
+        // the figure (legend.yref "container") after the legend is hidden.
+        // Re-anchor the legend to the plot first, while it is still shown,
+        // which releases that room; the narrow layout then hides it or
+        // shows the key.
+        plotEl._reflowBusy = true;
+        Promise.resolve(
+            window.Plotly.relayout(plotEl, { "legend.yref": "paper" })
+        ).then(function () {
+            plotEl._reflowBusy = false;
+            plotEl._reflowNames = key.keyed ? key.originals : undefined;
+            apply(plotEl, null, narrow, key);
+        }, function () {
+            plotEl._reflowBusy = false;
+        });
+    }
+
     function update(plotEl) {
         if (!plotEl || !plotEl.layout || !window.Plotly || plotEl._reflowBusy) { return; }
         if (messageIndex(plotEl) === 0) {
@@ -534,7 +709,9 @@
         }
         var heatmap = isHeatmap(plotEl);
         var wantNarrow = plotEl.clientWidth > 0 &&
-            (plotEl.clientWidth < NARROW_PX || (heatmap && legendTooWide(plotEl)));
+            (plotEl.clientWidth < NARROW_PX ||
+             (heatmap && legendTooWide(plotEl)) ||
+             (!heatmap && slotWidth(plotEl, WIDE_SIDE_PX) < MIN_WIDE_SLOT_PX));
         var narrowNow = isNarrow(plotEl);
         if (wantNarrow && !narrowNow) {
             // Save the server values (null = Plotly default) before changing.
@@ -560,7 +737,11 @@
                     true
                 );
             } else {
-                apply(plotEl, null, narrow);
+                // The wide height to go back to (the box takes its height
+                // from the plot, so it would keep the narrow height).
+                plotEl._violinWideHeight =
+                    plotEl._fullLayout && plotEl._fullLayout.height;
+                applyNarrowViolin(plotEl, narrow);
             }
         } else if (!wantNarrow && narrowNow) {
             var restore = plotEl._reflowSaved;
@@ -579,8 +760,17 @@
                     "colorbar.x": 0.5
                 }, restore, names, true);
             } else {
-                apply(plotEl, null, restore);
+                setViolinBox(plotEl, false);
+                setWrapperHeight(plotEl._violinWideHeight);
+                var violinNames = originalNames(plotEl);
+                plotEl._reflowNames = undefined;
+                apply(plotEl, null, restore, violinNames);
             }
+        } else if (!heatmap && narrowNow && wantNarrow &&
+                   Math.abs(plotEl.clientWidth - (plotEl._narrowWidth || 0)) > 4) {
+            // Still narrow, but at a different width: re-wrap the labels
+            // (or switch between wrapped labels and the numbered key).
+            applyNarrowViolin(plotEl, narrowLayout(plotEl));
         } else if (heatmap && narrowNow &&
                    Math.abs(plotEl.clientWidth - (plotEl._narrowWidth || 0)) > 4) {
             // Still narrow, but at a different width (e.g. zooming from 200%
@@ -609,11 +799,59 @@
     // for the PNG download.
     window.violinWideLayout = function (plotEl) {
         var layout = JSON.parse(JSON.stringify(plotEl.layout || {}));
+
+        // Restore the original layout first if the browser is in narrow mode.
         if (isNarrow(plotEl)) {
             var saved = plotEl._reflowSaved;
-            Object.keys(saved).forEach(function (k) { setPath(layout, k, saved[k]); });
+            Object.keys(saved).forEach(function (k) {
+                setPath(layout, k, saved[k]);
+            });
         }
+
+        // Use the accessible, wrapped-label layout for violin PNG exports.
+        // The heatmap export (heatmapExportFigure) also starts from this
+        // layout, so leave a figure with no violins unchanged.
+        var violins = (plotEl.data || []).filter(function (trace) {
+            return trace.type === "violin";
+        });
+        if (violins.length === 0) {
+            return layout;
+        }
+
+        // Full group names, even while the narrow numbered key is shown.
+        var ticktext = violins.map(function (trace) {
+            return wrapLabel(
+                violinOriginalName(plotEl, trace, plotEl.data.indexOf(trace))
+            );
+        });
+
+        layout.xaxis = layout.xaxis || {};
+        layout.xaxis.tickmode = "array";
+        layout.xaxis.tickvals = violins.map(function (_, index) {
+            return index;
+        });
+        layout.xaxis.ticktext = ticktext;
+        layout.xaxis.tickangle = 0;
+        layout.xaxis.automargin = true;
+        // The server layout anchors the legend to the bottom of the figure
+        // and x-axis automargin makes room for the labels and axis title.
+        layout.showlegend = true;
+
         return layout;
+    };
+
+    // Copy of the plot's data with wrapped violin names, for the PNG
+    // download (matches the wrapped x-axis labels from violinWideLayout).
+    window.violinWideData = function (plotEl) {
+        return (plotEl.data || []).map(function (trace, i) {
+            var copy = Object.assign({}, trace);
+
+            if (trace.type === "violin") {
+                copy.name = wrapLabel(violinOriginalName(plotEl, trace, i), 28);
+            }
+
+            return copy;
+        });
     };
 
     // Figure for the heatmap PNG download: the desktop layout, with the
@@ -692,11 +930,9 @@
         watchBox(plotEl);
         plotEl.on("plotly_afterplot", function () {
             // A new figure from Dash carries the server layout again: no
-            // hidden legend (violin) or narrow marker (heatmap).
+            // narrow marker.
             var meta = getPath(plotEl.layout, "meta");
-            var serverLayout = isHeatmap(plotEl)
-                ? meta !== NARROW_META && meta !== ONE_ROW_META
-                : getPath(plotEl.layout, "showlegend") !== false;
+            var serverLayout = meta !== NARROW_META && meta !== ONE_ROW_META;
             if (serverLayout && !plotEl._reflowBusy) {
                 plotEl._reflowSaved = undefined;
                 // A new figure: its legend and server values may differ.
