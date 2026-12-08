@@ -16,8 +16,8 @@ variant, sample type, sex, and age), and visualize results across
 experimental groups. No coding or
 bioinformatics expertise is required.
 
-The DataHub is developed by the Lasseigne Lab at the University of Alabama at
-Birmingham (UAB).
+The DataHub is developed by the Lasseigne Lab in the Heersink School of
+Medicine at the University of Alabama at Birmingham (UAB).
 
 **Who it is for:** PKD researchers and clinicians who want to check whether a
 gene of interest differs across published PKD models and human samples,

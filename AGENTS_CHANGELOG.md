@@ -4,6 +4,16 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-08
+
+### About page: Heersink School of Medicine and IDAR grant number (branch `feature/v0.2.0-about-and-downloads`)
+- `content/about/overview.md`, `content/about/contact.md`: Lasseigne Lab now placed in the UAB Heersink School of Medicine (contact: department, school, university).
+- `content/about/funding.md`: grant cited as U54DK126087-07, attributed to the Informatic and Data Analytics Resource (IDAR), the DataHub's own portion of the UAB Childhood Cystic Kidney Disease Core Center U54, instead of the core project number U54DK126087 to the center as a whole.
+- Left unchanged: how-to-cite publisher (institution), acknowledgments (lab list and UAB IT-Research Computing), footer logo alt text, Cheaha mentions.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-07
 
 ### v0.2.0 release content: human datasets on Downloads, About page updated (uncommitted; intended branch `feature/v0.2.0-about-and-downloads`)
