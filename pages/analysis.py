@@ -4,6 +4,7 @@
 
 import logging
 import math
+import re
 from collections import Counter
 from urllib.parse import parse_qs
 
@@ -547,27 +548,85 @@ def _url_gene_candidates(url_search: str | None) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _resolve_url_genes(url_search: str | None) -> list[str]:
+def _resolve_url_genes(
+    url_search: str | None, bioproject: str | None = None
+) -> list[str]:
     """Return the '?gene=...' URL genes that match real genes in the database.
 
     Matching is case-insensitive and exact; results keep the URL order and
     the database spelling. Used to pre-select genes when the landing-page
-    search box or a shared link opens this page.
+    search box or a shared link opens this page. With a bioproject, only
+    genes in that dataset match, so "?gene=pkd1" gives "PKD1" in a human
+    dataset and "Pkd1" in a mouse one.
     """
-    candidates = _url_gene_candidates(url_search)
+    return _resolve_gene_names(_url_gene_candidates(url_search), bioproject)
+
+
+# Separators in a pasted gene list: commas, semicolons and any whitespace
+# (spaces, tabs). The dropdown's search box is a one-line input, so the
+# browser would delete line breaks from pasted text; assets/gene_paste.js
+# turns them into spaces before sending the text (see gene-text-submit).
+_GENE_LIST_SEPARATORS = re.compile(r"[,;\s]+")
+
+
+def _has_gene_separator(text: str | None) -> bool:
+    """Return True if text looks like a list of genes rather than one name."""
+    if not text:
+        return False
+    return bool(_GENE_LIST_SEPARATORS.search(text))
+
+
+def _split_gene_list(text: str | None) -> list[str]:
+    """Split a pasted gene list on commas, semicolons or whitespace.
+
+    Returns the names in order, deduplicated case-insensitively.
+    """
+    names = [n for n in _GENE_LIST_SEPARATORS.split(text or "") if n]
+    seen: dict[str, str] = {}
+    for name in names:
+        seen.setdefault(name.lower(), name)
+    return list(seen.values())
+
+
+def _resolve_gene_names(
+    candidates: list[str], bioproject: str | None = None
+) -> list[str]:
+    """Return the candidates that match real genes in the database.
+
+    Matching is case-insensitive and exact; results keep the candidate order
+    and the database spelling. With a bioproject, only genes with expression
+    data in that dataset match.
+
+    The gene table holds mouse and human genes, so one name can match
+    several spellings (mouse "Pkd1", human "PKD1"). A candidate spelled
+    exactly like a gene keeps that spelling; otherwise one of the matches is
+    used. Within one dataset (one species) a name has a single spelling.
+    """
     if not candidates:
         return []
     session = SessionLocal()
     try:
-        rows = (
-            session.query(Gene.gene_name)
-            .filter(func.lower(Gene.gene_name).in_([c.lower() for c in candidates]))
-            .all()
+        query = session.query(Gene.gene_name).filter(
+            func.lower(Gene.gene_name).in_([c.lower() for c in candidates])
         )
+        if bioproject:
+            query = (
+                query.join(SampleGene, SampleGene.gene_id == Gene.id)
+                .join(Sample, Sample.id == SampleGene.sample_id)
+                .join(Dataset, Dataset.id == Sample.dataset_id)
+                .filter(Dataset.bioproject == bioproject)
+                .distinct()
+            )
+        rows = query.all()
     finally:
         session.close()
-    by_lower = {name.lower(): name for (name,) in rows if name}
-    return [by_lower[c.lower()] for c in candidates if c.lower() in by_lower]
+    names = {name for (name,) in rows if name}
+    by_lower = {name.lower(): name for name in sorted(names)}
+    return [
+        c if c in names else by_lower[c.lower()]
+        for c in candidates
+        if c.lower() in by_lower
+    ]
 
 
 def _resolve_url_gene(url_search: str | None) -> str | None:
@@ -1061,17 +1120,14 @@ def create_sample_characteristics_filter():
                             html.Div(
                                 [
                                     # Minimum – maximum stay on one line, each
-                                    # with a visible label above its box; the
-                                    # unit wraps below them when narrow.
+                                    # with a visible label below its box (so
+                                    # the boxes stay level with the Sex and
+                                    # Scientific name dropdowns); the unit
+                                    # wraps below them when narrow.
                                     html.Div(
                                         [
                                             html.Div(
                                                 [
-                                                    html.Label(
-                                                        "Minimum",
-                                                        htmlFor="age-min-input",
-                                                        className="age-bound-label",
-                                                    ),
                                                     dcc.Input(
                                                         id="age-min-input",
                                                         type="text",
@@ -1080,6 +1136,11 @@ def create_sample_characteristics_filter():
                                                         value=_age_min,
                                                         style={"width": "100%"},
                                                     ),
+                                                    html.Label(
+                                                        "Minimum",
+                                                        htmlFor="age-min-input",
+                                                        className="age-bound-label",
+                                                    ),
                                                 ],
                                                 className="d-flex flex-column",
                                                 style={
@@ -1087,14 +1148,15 @@ def create_sample_characteristics_filter():
                                                     "minWidth": "3rem",
                                                 },
                                             ),
-                                            html.Span("–", className="px-1 pb-1"),
+                                            html.Span(
+                                                "–",
+                                                className="px-1",
+                                                # Box height, so the dash sits
+                                                # mid-box above the labels.
+                                                style={"lineHeight": "32px"},
+                                            ),
                                             html.Div(
                                                 [
-                                                    html.Label(
-                                                        "Maximum",
-                                                        htmlFor="age-max-input",
-                                                        className="age-bound-label",
-                                                    ),
                                                     dcc.Input(
                                                         id="age-max-input",
                                                         type="text",
@@ -1102,6 +1164,11 @@ def create_sample_characteristics_filter():
                                                         debounce=True,
                                                         value=_age_max,
                                                         style={"width": "100%"},
+                                                    ),
+                                                    html.Label(
+                                                        "Maximum",
+                                                        htmlFor="age-max-input",
+                                                        className="age-bound-label",
                                                     ),
                                                 ],
                                                 className="d-flex flex-column",
@@ -1111,7 +1178,7 @@ def create_sample_characteristics_filter():
                                                 },
                                             ),
                                         ],
-                                        className="d-flex align-items-end gap-2",
+                                        className="d-flex align-items-start gap-2",
                                         style={"flex": "1 1 8rem"},
                                     ),
                                     # Unit label and dropdown wrap together
@@ -1151,9 +1218,15 @@ def create_sample_characteristics_filter():
                                         style={"flex": "1.3 1 9rem"},
                                     ),
                                 ],
+                                # align-items-start: the boxes' group is taller
+                                # than the Unit group (labels below the boxes);
+                                # top alignment keeps the Unit dropdown level
+                                # with the boxes. No top margin, so the boxes
+                                # start right under "Age range", as the Sex
+                                # dropdown does under "Sex".
                                 className=(
-                                    "d-flex flex-wrap align-items-center "
-                                    "gap-2 mt-1 age-range-controls"
+                                    "d-flex flex-wrap align-items-start "
+                                    "gap-2 age-range-controls"
                                 ),
                             ),
                             dcc.Store(
@@ -1458,12 +1531,25 @@ def create_plot_selection_row():
                             clearable=True,
                         ),
                         html.Small(
-                            "Type to search, then pick one or more genes. "
-                            "One gene shows a violin plot; 2 to "
+                            "Type a gene name and press Enter or pick it from "
+                            "the list, or paste a list separated by spaces, "
+                            "commas or line breaks. One gene shows a violin "
+                            "plot; 2 to "
                             f"{_MAX_HEATMAP_GENES} genes show a heatmap.",
                             id="gene-select-help",
                             className="form-text",
                         ),
+                        # Result of a pasted gene list (genes added, names
+                        # not found); announced politely.
+                        html.Div(
+                            id="gene-paste-status",
+                            role="status",
+                            className="form-text",
+                        ),
+                        # Text pasted, or typed and entered with Enter, in
+                        # the gene search box ({"text", "source", "n"}); set
+                        # by assets/gene_paste.js via dash_clientside.set_props.
+                        dcc.Store(id="gene-text-submit"),
                     ],
                 ),
                 md=4,
@@ -2141,11 +2227,54 @@ def _update_age_days_store(min_val, max_val, unit, age_days):
 
 @callback(
     Output("gene-select", "options"),
+    Output("gene-select", "value", allow_duplicate=True),
+    Output("gene-select", "search_value"),
+    Output("gene-paste-status", "children"),
     Input("gene-select", "search_value"),
+    Input("gene-text-submit", "data"),
     Input("dataset-selected", "data"),
     State("gene-select", "value"),
     State("url", "search"),
+    prevent_initial_call="initial_duplicate",
 )
+def update_gene_search(search, submitted, bioproject, current_genes, url_search):
+    """Handle the gene search box: list matches, or add pasted/entered genes.
+
+    One callback sets the options and the value together: Dash 4's dropdown
+    drops any selected value that is not among its options, so genes sent
+    without matching options were removed again on the client.
+    """
+    return gene_search_update(
+        ctx.triggered_id, search, submitted, bioproject, current_genes, url_search
+    )
+
+
+def gene_search_update(
+    trigger, search, submitted, bioproject, current_genes, url_search
+):
+    """Return (options, value, search_value, status) for update_gene_search.
+
+    Genes are added only when assets/gene_paste.js submits text through the
+    gene-text-submit store, i.e. on paste or Enter in the search box. Typing
+    only searches, even with spaces or commas, so typing "Pkd1 " no longer
+    adds Pkd1 by itself; typing clears an earlier paste report.
+    """
+    value = new_search = status = no_update
+    if trigger == "gene-text-submit" and submitted:
+        value, new_search, status = add_pasted_genes(
+            submitted.get("text", ""),
+            bioproject,
+            current_genes,
+            submitted.get("source", "paste"),
+        )
+    elif trigger == "gene-select" and search:
+        status = ""
+    genes = current_genes if value is no_update else value
+    shown_search = search if new_search is no_update else new_search
+    options = filter_gene_options(shown_search, bioproject, genes, url_search)
+    return options, value, new_search, status
+
+
 def filter_gene_options(search, bioproject, current_genes, url_search):
     """Return matching genes in the selected dataset, keeping selected genes
     visible.
@@ -2158,11 +2287,17 @@ def filter_gene_options(search, bioproject, current_genes, url_search):
     from the landing-page search or a shared link remain visible in the
     dropdown when the Analysis page loads.
     """
-    genes = _search_genes(search, bioproject) if search else []
+    # A pasted list ("Pkd1, Pkd2") is handled by add_pasted_genes; it is not
+    # a prefix of any gene name, so skip the search query.
+    is_query = bool(search) and not _has_gene_separator(search)
+    genes = _search_genes(search, bioproject) if is_query else []
 
     genes_to_keep = _genes_in_dataset(
         list(
-            dict.fromkeys(_as_gene_list(current_genes) + _resolve_url_genes(url_search))
+            dict.fromkeys(
+                _as_gene_list(current_genes)
+                + _resolve_url_genes(url_search, bioproject)
+            )
         ),
         bioproject,
     )
@@ -2170,6 +2305,79 @@ def filter_gene_options(search, bioproject, current_genes, url_search):
     genes = genes_to_keep + [gene for gene in genes if gene not in genes_to_keep]
 
     return [{"label": gene, "value": gene} for gene in genes]
+
+
+def add_pasted_genes(text, bioproject, current_genes, source="paste"):
+    """Add the genes named in pasted or entered text.
+
+    text is split on commas, semicolons and whitespace (one name or a
+    list). Every name that matches a gene (case-insensitive, exact) with
+    expression data in the selected dataset is added after the genes
+    already selected, and the search box is cleared. Only exact names are
+    added: pressing Enter on a partial name ("Pkd") adds nothing, unlike
+    Dash's own Enter, which picked the first option shown.
+
+    The status line below the help text reports the other names in two
+    groups: real genes with no data in the selected dataset, and names that
+    match no gene at all. Genes outside the dataset are not added: the
+    dropdown only offers dataset genes, so Dash 4 would drop them again.
+
+    When nothing is added the text stays in the search box to fix. A single
+    pasted name that is no gene is treated as a search, without a report.
+    source is "paste" or "enter" (from assets/gene_paste.js).
+    """
+    names = _split_gene_list(text)
+    if not names:
+        return no_update, no_update, no_update
+    # A paste never reached the box (gene_paste.js cancels it), so put the
+    # text there when it is kept; after Enter it is there already.
+    kept_search = " ".join(names) if source == "paste" else no_update
+
+    # Match within the dataset first: the gene table holds mouse and human
+    # genes, and only the dataset's own spelling ("PKD1" in a human dataset,
+    # "Pkd1" in a mouse one) survives as a dropdown option.
+    found = _resolve_gene_names(names, bioproject) if bioproject else []
+    found_lower = {g.lower() for g in found}
+    rest = [n for n in names if n.lower() not in found_lower]
+    # Names left over are real genes of another dataset, or no gene at all.
+    elsewhere = _resolve_gene_names(rest)
+    elsewhere_lower = {g.lower() for g in elsewhere}
+    not_in_dataset = elsewhere
+    unknown = [n for n in rest if n.lower() not in elsewhere_lower]
+
+    if not found and not not_in_dataset and len(names) == 1 and source == "paste":
+        return no_update, kept_search, ""
+
+    report = _pasted_genes_not_added_report(not_in_dataset, unknown)
+    if not found:
+        return no_update, kept_search, "No genes added." + report
+
+    current = _as_gene_list(current_genes)
+    new_genes = [g for g in found if g not in current]
+    if new_genes:
+        status = f"Added {len(new_genes)} gene{'' if len(new_genes) == 1 else 's'}."
+    elif len(found) == 1:
+        status = f"{found[0]} is already selected."
+    else:
+        status = "All of these genes are already selected."
+    return current + new_genes, "", status + report
+
+
+def _pasted_genes_not_added_report(not_in_dataset, unknown):
+    """Describe pasted names that were not added, for the status line.
+
+    Genes that exist but have no data in the selected dataset are listed
+    apart from names that match no gene. Run-together names (e.g.
+    "AppApoe") show up among the unknown names as typed, which is enough to
+    spot the missing separator; they are not split by guessing, since
+    all-capital human symbols give no boundary to split on.
+    """
+    report = ""
+    if not_in_dataset:
+        report += f" Not in this dataset: {', '.join(not_in_dataset)}."
+    if unknown:
+        report += f" Unknown gene names: {', '.join(unknown)}."
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -2222,7 +2430,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     current = _as_gene_list(current_genes)
     if not url_gene_applied:
         default_genes = _genes_in_dataset(
-            _resolve_url_genes(url_search) or current, bioproject
+            _resolve_url_genes(url_search, bioproject) or current, bioproject
         )
         gene_applied = True
     else:
