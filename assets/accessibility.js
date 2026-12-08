@@ -9,19 +9,33 @@
     // Fixes WCAG 4.1.2: role=listbox and role=radiogroup require accessible names.
     var LABEL_MAP = {
         "age-unit": "age-unit-label",
+        "gene-select": "gene-select-label",
         "group-select": "group-select-label",
         "plot-age-select": "plot-age-label",
         "plot-sample-type-select": "plot-sample-type-label",
         "plot-sex-select": "plot-sex-label",
+        "sample-type-select": "sample-type-label",
+        "scientific-name-select": "scientific-name-label",
+        "sex-select": "sex-select-label",
         "stat-test": "stat-test-label",
+        "underlying-variant-select": "underlying-variant-label",
     };
 
+    // Dash 4 renders dcc.Dropdown as a <button> whose own aria-labelledby
+    // points only at its value spans, so it is announced as e.g. "Yes,
+    // button". Prepend the visible label's id instead of skipping elements
+    // that already have aria-labelledby, so the name becomes "Add statistics
+    // Yes" (WCAG 1.3.1 / 2.5.3 / 4.1.2).
     function applyLabels() {
         Object.keys(LABEL_MAP).forEach(function (id) {
             var el = document.getElementById(id);
-            if (el && !el.getAttribute("aria-labelledby")) {
-                el.setAttribute("aria-labelledby", LABEL_MAP[id]);
-            }
+            if (!el) { return; }
+            var labelId = LABEL_MAP[id];
+            var current = (el.getAttribute("aria-labelledby") || "")
+                .split(/\s+/).filter(Boolean);
+            if (current.indexOf(labelId) === 0) { return; }
+            current = current.filter(function (ref) { return ref !== labelId; });
+            el.setAttribute("aria-labelledby", [labelId].concat(current).join(" "));
         });
     }
 
@@ -104,17 +118,74 @@
         });
     }
 
+    // Map control id -> id of its help text. Set on the wrapper and on its
+    // focusable descendants, since screen readers read the description of
+    // the element that has focus (WCAG 1.3.1 / 3.3.2).
+    var DESCRIBED_BY_MAP = {
+        "heatmap-tracks": "heatmap-tracks-help",
+        "stat-test": "stat-test-help",
+    };
+
+    function applyDescriptions() {
+        Object.keys(DESCRIBED_BY_MAP).forEach(function (id) {
+            var el = document.getElementById(id);
+            if (!el) { return; }
+            var targets = [el].concat(Array.prototype.slice.call(
+                el.querySelectorAll("input, button, [role=\"combobox\"], [tabindex]")
+            ));
+            targets.forEach(function (target) {
+                if (!target.getAttribute("aria-describedby")) {
+                    target.setAttribute("aria-describedby", DESCRIBED_BY_MAP[id]);
+                }
+            });
+        });
+    }
+
+    // dcc.Graph accepts no aria-* props. Expose the plot as a single
+    // labelled image; the full text description (incl. stats) is the
+    // figcaption (#plot-caption) that follows it (WCAG 1.1.1). The same
+    // graph shows a violin plot (one gene) or a heatmap (several genes), so
+    // the label follows whichever is drawn.
+    function labelViolinPlot() {
+        var el = document.getElementById("expression-plot");
+        if (!el) { return; }
+        var plotEl = el.querySelector(".js-plotly-plot") || el;
+        var data = plotEl.data || [];
+        var heatmap = data.some(function (t) { return t.type === "heatmap"; });
+        // A figure with no traces is a message shown in place of the plot
+        // (see _message_figure in pages/analysis.py); the caption repeats it.
+        var message = data.length === 0 &&
+            ((plotEl.layout || {}).annotations || []).length > 0;
+        var label = heatmap
+            ? "Heatmap of TPM expression for several genes by sample, with" +
+              " group, sex and age tracks. Description follows."
+            : message
+                ? "No plot shown. The reason follows."
+                : "Violin plot of TPM expression by group. Description follows.";
+        if (el.getAttribute("role") !== "img") { el.setAttribute("role", "img"); }
+        if (el.getAttribute("aria-label") !== label) {
+            el.setAttribute("aria-label", label);
+        }
+    }
+
     function applyAll() {
         applyLabels();
+        applyDescriptions();
+        labelViolinPlot();
         fixOptionContainerARIA();
         fixSingleOptionContainerLabels();
         fixDropdownClearButtons();
     }
 
+    // aria-labelledby is also watched: React rewrites it when a dropdown's
+    // value changes, which would drop the prepended label. applyLabels()
+    // only writes when the label id is missing, so this cannot loop.
     var observer = new MutationObserver(applyAll);
     observer.observe(document.documentElement, {
         childList: true,
         subtree: true,
+        attributes: true,
+        attributeFilter: ["aria-labelledby"],
     });
 
     applyAll();
@@ -126,6 +197,15 @@
             ? evt.target.closest("[data-bp]")
             : null;
         if (!btn) { return; }
+        // Show loading overlay immediately when a dataset is selected.
+        var overlay = document.getElementById("plot-loading-overlay");
+        if (overlay) {
+            overlay.style.display = "flex";
+        }
+        var tableOverlay = document.getElementById("table-loading-overlay");
+        if (tableOverlay) {
+            tableOverlay.style.display = "flex";
+        }
         var table = document.getElementById("dataset-table");
         if (!table) { return; }
         table.querySelectorAll("[data-bp]").forEach(function (b) {
@@ -151,14 +231,49 @@
     document.addEventListener("click", function (evt) {
         if (!evt.target || evt.target.id !== "download-png-btn") { return; }
         if (typeof window.Plotly === "undefined") { return; }
-        var wrapper = document.getElementById("violin-plot");
+        var wrapper = document.getElementById("expression-plot");
         if (!wrapper) { return; }
         var plotEl = wrapper.querySelector(".js-plotly-plot") || wrapper;
         if (!plotEl._fullData || plotEl._fullData.length === 0) { return; }
         var metaEl = document.getElementById("download-meta");
         var metaPrefix = metaEl ? metaEl.textContent.trim().replace(/[^a-zA-Z0-9_-]/g, "_") : "";
         var filename = metaPrefix ? metaPrefix + "_tpm_expression" : "tpm_expression_plot";
-        window.Plotly.toImage(plotEl, { format: "png", width: 1200, height: 700 })
+        // scale: 3 renders at 3x pixel density (3000x1800 px) so the PNG stays
+        // sharp in documents and slides; the smaller canvas keeps text legible.
+        // Always export the desktop layout, even when the on-screen plot is
+        // using the narrow (400% zoom) layout from plot_reflow.js.
+        // The heatmap's height grows with its gene count; export at that
+        // height so rows are not squashed, with its legend row centred for
+        // the export width. The violin plot exports at 1600x900 (scale 2)
+        // with its wide data so long x-axis labels are not cut off.
+        var heatmap = (plotEl.data || []).some(function (t) {
+            return t.type === "heatmap";
+        });
+        var figure = plotEl;
+        var width = 1000;
+        var height = 600;
+        var scale = 3;
+        if (heatmap && typeof window.heatmapExportFigure === "function") {
+            figure = window.heatmapExportFigure(plotEl, width);
+            var exportLayout = figure.layout || plotEl.layout || {};
+            height = exportLayout.height || height;
+        } else if (typeof window.violinWideLayout === "function") {
+            figure = {
+                data: window.violinWideData
+                    ? window.violinWideData(plotEl)
+                    : plotEl.data,
+                layout: window.violinWideLayout(plotEl)
+            };
+            width = 1600;
+            height = 900;
+            scale = 2;
+        }
+        window.Plotly.toImage(figure, {
+            format: "png",
+            width: width,
+            height: height,
+            scale: scale
+        })
             .then(function (dataUrl) {
                 var a = document.createElement("a");
                 a.download = filename + ".png";
@@ -174,6 +289,16 @@
         var headerCells = table.querySelectorAll("thead th");
         if (!headerCells.length) { return; }
         var rows = [];
+        // Title and stats lines ("# ..."), then a blank line, above the
+        // table. Written comma-free by update_table so each stays one cell.
+        var csvHeaderEl = document.getElementById("csv-header");
+        var csvHeader = csvHeaderEl ? csvHeaderEl.textContent.trim() : "";
+        if (csvHeader) {
+            csvHeader.split("\n").forEach(function (line) {
+                if (line.trim()) { rows.push(line.trim()); }
+            });
+            rows.push("");
+        }
         var headers = [];
         headerCells.forEach(function (th) {
             headers.push('"' + th.textContent.trim().replace(/"/g, '""') + '"');
