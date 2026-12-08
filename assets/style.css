@@ -1493,20 +1493,22 @@ list-style: none;
 padding-left: 0;
 }
 
-/* Term is pinned in a left column; the definition flows as normal inline
-   text, so links inside it stay in line (a grid split each node into a cell). */
+/* Term sits in a left column; the definition flows as normal inline text,
+   so links inside it stay in line (a grid split each node into a cell).
+   The term is floated into the left padding (negative margin) rather than
+   absolutely positioned, so a term that wraps to more lines than its
+   definition still sets the row height (flow-root contains the float)
+   instead of overlapping the next row. */
 #faq ~ .about-markdown h4 + ul > li {
-position: relative;
-min-height: 2.2rem;
+display: flow-root;
 padding: 0.4rem 0 0.4rem 14rem;
 border-bottom: 1px solid var(--line);
 }
 
 #faq ~ .about-markdown h4 + ul > li > strong:first-child {
-position: absolute;
-left: 0;
-top: 0.4rem;
+float: left;
 width: 13rem;
+margin-left: -14rem;
 }
 
 #faq ~ .about-markdown h4 + ul > li:last-child {
@@ -1519,9 +1521,10 @@ border-bottom: 0;
   }
 
   #faq ~ .about-markdown h4 + ul > li > strong:first-child {
-  position: static;
+  float: none;
   display: block;
   width: auto;
+  margin-left: 0;
   }
 }
 

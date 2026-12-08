@@ -13,4 +13,5 @@ For questions about the DataHub, email
 
 With support from the other members of the
 [Lasseigne Lab](https://www.lasseigne.org/), Department of Cell,
-Developmental and Integrative Biology, University of Alabama at Birmingham.
+Developmental and Integrative Biology, Heersink School of Medicine, University
+of Alabama at Birmingham.

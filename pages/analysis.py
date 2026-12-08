@@ -832,6 +832,7 @@ def _get_age_ranges_for_dataset(bioproject: str) -> list[dict]:
 _SAMPLE_TYPE_LABELS: dict[str, str] = {
     "iPSC": "iPSC",
     "hiPSC": "hiPSC",
+    "ipsc_derived": "iPSC-derived",
 }
 
 
