@@ -4,6 +4,31 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-08
+
+### About page: Heersink School of Medicine and IDAR grant number (branch `feature/v0.2.0-about-and-downloads`)
+- `content/about/overview.md`, `content/about/contact.md`: Lasseigne Lab now placed in the UAB Heersink School of Medicine (contact: department, school, university).
+- `content/about/funding.md`: grant cited as U54DK126087-07, attributed to the Informatic and Data Analytics Resource (IDAR), the DataHub's own portion of the UAB Childhood Cystic Kidney Disease Core Center U54, instead of the core project number U54DK126087 to the center as a whole.
+- Left unchanged: how-to-cite publisher (institution), acknowledgments (lab list and UAB IT-Research Computing), footer logo alt text, Cheaha mentions.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-07
+
+### v0.2.0 release content: human datasets on Downloads, About page updated (uncommitted; intended branch `feature/v0.2.0-about-and-downloads`)
+- `content/downloads/datasets.md`: new Organism column; 10 human bulk RNA-seq datasets added from `lasseignelab/rrc-datahub` branch `add-human-data` (`README.md` publications, `results/transformed-metadata/*` for variant, sample type, age and run counts). Age column renamed "Age" (P = postnatal day; iPSC-derived ages marked as time in culture). PRJNA805542 and PRJNA805547 underlying variant corrected from "Not applicable" to "Not provided" to match the metadata. Note explains that Samples (n) counts runs (PRJNA1225177 and PRJNA891209 have two runs per biological sample).
+- `config.py`: VERSION 0.2.0, DATASET_COUNT 24, SAMPLE_COUNT 458 (runs, matching the app's sample table). UPDATED 2026-12-14 (release date).
+- `pages/downloads.py`: summary line says "mouse and human bulk RNA-seq datasets".
+- `pages/analysis.py`: `_SAMPLE_TYPE_LABELS` maps `ipsc_derived` to "iPSC-derived" (title-casing gave "Ipsc Derived").
+- About copy: overview, datasets, release history (new v0.2.0 entry; "Planned" points to Future directions), future directions (human data and multi-gene views done; cross-dataset comparisons added), FAQ (GENCODE release 50 for human, species-specific symbols, Heatmap and iPSC-derived glossary entries, wild-type definition covers human models), limitations (heatmap BH scope, human model systems, no ortholog matching, sex 1 of 24, run counting), methodology (human reference GRCh38 / GENCODE 50, heatmap statistics, age units), how to cite and code availability (v0.2.0). The v0.2.0 Zenodo DOI is a visible "[Zenodo DOI pending]" placeholder.
+- Run counting kept for v0.2.0 (pipeline fix not possible before release): `content/about/limitations.md` and `content/downloads/datasets.md` say tests in PRJNA1225177 and PRJNA891209 count each sample twice and that runs will be combined per sample in v0.2.1.
+- `assets/style.css` (glossary rows): a term that wrapped to more lines than its definition (e.g. "TPM (transcripts per million):" on wide screens) overlapped the next row, because the term was absolutely positioned and did not count toward the row height. The term is now floated into the left padding (`float: left; margin-left: -14rem`) and the row is `display: flow-root`, so the row grows to the taller of term and definition; the narrow-screen (<576px) stacked layout is unchanged. Checked in Chrome at 1400 and 700 px. Pre-existing on `develop`.
+- Not run yet: pytest, MegaLinter, pa11y.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-04
 
 ### pa11y checks the Downloads page (branch `feature/move-dataset-table-to-library`)

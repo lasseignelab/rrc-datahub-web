@@ -43,8 +43,8 @@ def _datasets_section() -> html.Section:
                 [
                     f"Version {VERSION} contains ",
                     html.Strong(
-                        f"{DATASET_COUNT} publicly available mouse bulk "
-                        "RNA-seq datasets"
+                        f"{DATASET_COUNT} publicly available mouse and "
+                        "human bulk RNA-seq datasets"
                     ),
                     f" ({SAMPLE_COUNT} samples) from the NCBI Sequence Read "
                     "Archive (SRA). Each dataset is identified by its "
