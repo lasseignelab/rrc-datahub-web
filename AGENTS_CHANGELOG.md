@@ -6,6 +6,10 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-08
 
+### Merge `develop` (v0.2.0 content, data chat, gunicorn, Analysis/Downloads rename) into `feature/render-db-upload`
+- Conflict resolved in this changelog only: both sides kept; this branch's "Document Render database update procedure" entry moved under develop's existing 2026-11-11 heading so the log stays newest first. `AGENTS.md` merged without conflict (this branch's "Updating the Render database" section and develop's layout, env-var and gunicorn edits touch different parts).
+- (Agent: Claude Opus 5.5)
+
 ### Merge `develop` (v0.2.0 About and Downloads content) into `feature/allow-pasting-multiple-genes`
 - Conflicts resolved in `content/about/user-guide.md` (Step 3 keeps this branch's Enter and paste instructions and develop's sentence on species-specific gene symbols) and this changelog (both sides kept).
 - (Agent: Claude Opus 5.5)
@@ -586,6 +590,9 @@ Addresses PR review comments.
 - (Agent: Claude Opus 5.5)
 
 ## 2026-11-11
+
+### Document Render database update procedure
+- `AGENTS.md`: Added an "Updating the Render database" section (and table-of-contents entry) after "ETL load script", describing how to export `RENDER_DATABASE_URL` from the Render dashboard (never committed, since it contains secrets), dump the local database with `etl/db_dump.sh`, and restore it to Render with `etl/db_upload.sh`. The dump command passes `PGPASSWORD` as a command prefix so it is exported to `pg_dump`. (Agent: Claude Opus 5.5)
 
 ### Clear outstanding black/isort MegaLinter findings
 - Applied black to `components/section_header.py`, `db/gene_search.py`, `pages/charts.py`, and `tests/test_app.py`, and isort (MegaLinter's `--profile black` args) to `tests/test_app.py`. In `pages/charts.py`, wrapped the "Edit Plot Parameters" tooltip string in parentheses so the implicit concatenation reads cleanly. Formatting only; no behavior change. MegaLinter now reports zero errors for every Python linter, including the non-blocking black and isort. (Agent: Claude Opus 5.5)
