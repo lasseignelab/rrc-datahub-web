@@ -733,9 +733,31 @@ def test_no_default_gene_without_url(monkeypatch):
 def test_url_genes_still_preselected(monkeypatch):
     """Genes from the home page (URL) are still selected on first load."""
     _stub_selector_queries(monkeypatch)
-    monkeypatch.setattr(analysis, "_resolve_url_genes", lambda url: ["Pkd1", "Pkd2"])
+    monkeypatch.setattr(
+        analysis, "_resolve_url_genes", lambda url, bp=None: ["Pkd1", "Pkd2"]
+    )
     genes = analysis.update_selectors("PRJNA1", [], "?gene=Pkd1,Pkd2", False)[0]
     assert genes == ["Pkd1", "Pkd2"]
+
+
+def test_url_genes_use_the_spelling_of_the_selected_dataset(monkeypatch):
+    """A link with mouse casing ("pkd1", "Pkd2") opens a human dataset with
+    the human genes selected, instead of dropping them."""
+    _stub_selector_queries(monkeypatch)
+    _stub_gene_table(
+        monkeypatch, ["Pkd1", "Pkd2", "PKD1", "PKD2"], dataset_genes=["PKD1", "PKD2"]
+    )
+    genes = analysis.update_selectors("PRJNA1", [], "?gene=pkd1,Pkd2", False)[0]
+    assert genes == ["PKD1", "PKD2"]
+
+
+def test_url_genes_kept_as_options_in_dataset_spelling(monkeypatch):
+    """URL genes stay in the dropdown options in the dataset's spelling."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "PKD1"], dataset_genes=["PKD1"])
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
+    monkeypatch.setattr(analysis, "_search_genes", lambda term, bp: [])
+    options = analysis.filter_gene_options(None, "PRJNA1", [], "?gene=Pkd1")
+    assert [o["value"] for o in options] == ["PKD1"]
 
 
 def test_selected_genes_not_in_new_dataset_are_dropped(monkeypatch):
@@ -748,3 +770,238 @@ def test_selected_genes_not_in_new_dataset_are_dropped(monkeypatch):
     )
     genes = analysis.update_selectors("PRJNA1", ["PKD1", "Pkd2"], "", True)[0]
     assert genes == ["Pkd2"]
+
+
+def test_split_gene_list_accepts_spaces_commas_and_mixed():
+    """Pasted lists split on commas, semicolons and whitespace, deduplicated."""
+    assert analysis._split_gene_list("Pkd1 Pkd2") == ["Pkd1", "Pkd2"]
+    assert analysis._split_gene_list("Pkd1,Pkd2, Lcn2") == ["Pkd1", "Pkd2", "Lcn2"]
+    assert analysis._split_gene_list(" Pkd1 ,\tPkd2;; pkd1 ") == ["Pkd1", "Pkd2"]
+    assert analysis._split_gene_list("") == []
+    assert analysis._has_gene_separator("Pkd1 Pkd2")
+    assert not analysis._has_gene_separator("Pkd1")
+    assert not analysis._has_gene_separator(None)
+
+
+def _stub_gene_table(monkeypatch, genes, dataset_genes=None):
+    """Resolve names case-insensitively against a fixed gene table.
+
+    With a bioproject, only dataset_genes match (default: every gene). An
+    exact spelling wins over a case-insensitive one, as in the real lookup.
+    """
+    in_dataset = genes if dataset_genes is None else dataset_genes
+
+    def resolve(names, bioproject=None):
+        pool = in_dataset if bioproject else genes
+        by_lower = {g.lower(): g for g in sorted(pool)}
+        return [
+            n if n in pool else by_lower[n.lower()]
+            for n in names
+            if n.lower() in by_lower
+        ]
+
+    monkeypatch.setattr(analysis, "_resolve_gene_names", resolve)
+
+
+def test_pasted_gene_list_adds_genes_and_clears_search(monkeypatch):
+    """A pasted list is added after the current genes in database spelling."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Pkd2", "Lcn2"])
+    value, search, status = analysis.add_pasted_genes(
+        "pkd2, Lcn2 Pkd1", "PRJNA1", ["Pkd1"]
+    )
+    assert value == ["Pkd1", "Pkd2", "Lcn2"]
+    assert search == ""
+    assert status == "Added 2 genes."
+
+
+def test_pasted_gene_list_reports_names_not_found(monkeypatch):
+    """Names that match no gene are listed; found genes are still added."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    value, search, status = analysis.add_pasted_genes("Pkd1 Fake1,Fake2", "PRJNA1", [])
+    assert value == ["Pkd1"]
+    assert search == ""
+    assert status == "Added 1 gene. Unknown gene names: Fake1, Fake2."
+
+
+def test_pasted_gene_list_with_no_matches_keeps_text(monkeypatch):
+    """With no matching gene the box keeps the text and says none were found."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    value, search, status = analysis.add_pasted_genes("Fake1 Fake2", "PRJNA1", ["Pkd1"])
+    assert value is analysis.no_update
+    # The paste was cancelled in the browser, so the text is put in the box.
+    assert search == "Fake1 Fake2"
+    assert status == "No genes added. Unknown gene names: Fake1, Fake2."
+    # After Enter the text is already in the box and stays there.
+    value, search, status = analysis.add_pasted_genes(
+        "Fake1 Fake2", "PRJNA1", ["Pkd1"], "enter"
+    )
+    assert search is analysis.no_update
+    assert status == "No genes added. Unknown gene names: Fake1, Fake2."
+
+
+def _no_search_results(monkeypatch):
+    """Stub the option lookups gene_search_update makes."""
+    monkeypatch.setattr(analysis, "_genes_in_dataset", lambda genes, bp: genes)
+    monkeypatch.setattr(analysis, "_resolve_url_genes", lambda url, bp=None: [])
+    monkeypatch.setattr(analysis, "_search_genes", lambda t, bp: [])
+
+
+def test_typing_never_adds_genes(monkeypatch):
+    """Typing, even "Pkd1 " or "Pkd1, Pkd2", only searches; nothing is added."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Pkd2"])
+    _no_search_results(monkeypatch)
+    for typed in ("Pkd", "pkd1 ", "Pkd1, Pkd2"):
+        _, value, search, status = analysis.gene_search_update(
+            "gene-select", typed, None, "PRJNA1", ["Lcn2"], ""
+        )
+        assert value is analysis.no_update
+        assert search is analysis.no_update
+        # Typing clears an earlier paste report.
+        assert status == ""
+
+
+def test_enter_adds_an_exact_gene_name(monkeypatch):
+    """Enter on an exact name (any case) adds it and clears the box."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Pkd1l1"])
+    _no_search_results(monkeypatch)
+    options, value, search, status = analysis.gene_search_update(
+        "gene-text-submit",
+        "pkd1",
+        {"text": "pkd1", "source": "enter", "n": 1},
+        "PRJNA1",
+        ["Pkd1l1"],
+        "",
+    )
+    assert value == ["Pkd1l1", "Pkd1"]
+    assert [o["value"] for o in options] == ["Pkd1l1", "Pkd1"]
+    assert search == ""
+    assert status == "Added 1 gene."
+
+
+def test_enter_on_a_partial_name_adds_nothing(monkeypatch):
+    """Unlike Dash's own Enter, a partial name does not pick the first option."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    value, search, status = analysis.add_pasted_genes("Pkd", "PRJNA1", [], "enter")
+    assert value is analysis.no_update
+    assert search is analysis.no_update
+    assert status == "No genes added. Unknown gene names: Pkd."
+
+
+def test_enter_on_a_selected_gene_keeps_it(monkeypatch):
+    """Enter never deselects: a gene already chosen stays chosen."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    value, search, status = analysis.add_pasted_genes(
+        "Pkd1", "PRJNA1", ["Pkd1"], "enter"
+    )
+    assert value == ["Pkd1"]
+    assert search == ""
+    assert status == "Pkd1 is already selected."
+
+
+def test_single_pasted_non_gene_becomes_a_search(monkeypatch):
+    """Pasting one name that is no gene puts it in the box as a search."""
+    _stub_gene_table(monkeypatch, ["Pkd1"])
+    assert analysis.add_pasted_genes("Pkd", "PRJNA1", []) == (
+        analysis.no_update,
+        "Pkd",
+        "",
+    )
+    value, search, _ = analysis.add_pasted_genes("pkd1", "PRJNA1", [])
+    assert value == ["Pkd1"] and search == ""
+
+
+def test_gene_options_skip_search_for_pasted_list(monkeypatch):
+    """A pasted list is not sent to the prefix search."""
+    searched = []
+    monkeypatch.setattr(
+        analysis, "_search_genes", lambda t, bp: searched.append(t) or []
+    )
+    analysis.filter_gene_options("Pkd1, Pkd2", "PRJNA1", [], "")
+    assert searched == []
+
+
+def test_gene_search_sends_pasted_genes_as_options(monkeypatch):
+    """Pasted genes come back in the options too, or Dash 4 drops them."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Pkd2", "Lcn2", "Umod"])
+    _no_search_results(monkeypatch)
+    pasted = {"text": "Pkd1 Pkd2 Lcn2 Umod", "source": "paste", "n": 1}
+    options, value, search, status = analysis.gene_search_update(
+        "gene-text-submit", None, pasted, "PRJNA1", [], ""
+    )
+    assert value == ["Pkd1", "Pkd2", "Lcn2", "Umod"]
+    assert [o["value"] for o in options] == value
+    assert search == ""
+    assert status == "Added 4 genes."
+    # An empty box afterwards keeps the report.
+    _, value, _, status = analysis.gene_search_update(
+        "gene-select", "", pasted, "PRJNA1", value, ""
+    )
+    assert value is analysis.no_update and status is analysis.no_update
+
+
+def test_pasted_genes_outside_the_dataset_are_not_added(monkeypatch):
+    """A real gene with no data in the selected dataset is reported, not added."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Umod"], dataset_genes=["Pkd1"])
+    value, search, status = analysis.add_pasted_genes("Pkd1 Umod", "PRJNA1", [])
+    assert value == ["Pkd1"]
+    assert search == ""
+    assert status == "Added 1 gene. Not in this dataset: Umod."
+
+
+def test_pasted_list_reports_dataset_misses_apart_from_unknown_names(monkeypatch):
+    """Real genes missing from the dataset are listed apart from non-genes."""
+    _stub_gene_table(monkeypatch, ["Pkd1", "Umod"], dataset_genes=["Pkd1"])
+    value, search, status = analysis.add_pasted_genes(
+        "Pkd1 umod AppApoe", "PRJNA1", []
+    )
+    assert value == ["Pkd1"]
+    assert search == ""
+    assert status == (
+        "Added 1 gene. Not in this dataset: Umod. Unknown gene names: AppApoe."
+    )
+
+
+def test_pasted_list_with_only_dataset_misses_keeps_text(monkeypatch):
+    """With no gene in the dataset the text stays and the misses are listed."""
+    _stub_gene_table(monkeypatch, ["Umod", "Lcn2"], dataset_genes=[])
+    value, search, status = analysis.add_pasted_genes("Umod Lcn2", "PRJNA1", [])
+    assert value is analysis.no_update
+    assert search == "Umod Lcn2"
+    assert status == "No genes added. Not in this dataset: Umod, Lcn2."
+
+
+def test_pasted_genes_use_the_spelling_of_the_selected_dataset(monkeypatch):
+    """Mouse "Pkd1" and human "PKD1" share a name; the dataset's one is used."""
+    _stub_gene_table(
+        monkeypatch, ["Pkd1", "Pkd2", "PKD1", "PKD2"], dataset_genes=["PKD1", "PKD2"]
+    )
+    value, search, status = analysis.add_pasted_genes("pkd1, Pkd2", "PRJNA1", [])
+    assert value == ["PKD1", "PKD2"]
+    assert search == ""
+    assert status == "Added 2 genes."
+
+
+def test_resolve_gene_names_prefers_the_exact_spelling(monkeypatch):
+    """When mouse and human genes share a name, an exact match wins."""
+
+    class _Query:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def filter(self, *args):
+            return self
+
+        def all(self):
+            return self.rows
+
+    class _Session:
+        def query(self, *args):
+            return _Query([("Pkd1",), ("PKD1",)])
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(analysis, "SessionLocal", _Session)
+    assert analysis._resolve_gene_names(["PKD1"]) == ["PKD1"]
+    assert analysis._resolve_gene_names(["Pkd1"]) == ["Pkd1"]
+    assert len(analysis._resolve_gene_names(["pkd1"])) == 1
