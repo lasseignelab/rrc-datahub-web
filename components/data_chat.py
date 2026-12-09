@@ -135,7 +135,7 @@ layout = html.Div(
                         ),
                         dcc.Textarea(
                             id="data-chat-input",
-                            placeholder="Ask a question about the data...",
+                            placeholder="e.g. Which datasets include female mice?",
                             maxLength=1000,
                             rows=1,
                             className="data-chat-input",

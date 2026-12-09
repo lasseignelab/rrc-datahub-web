@@ -1131,21 +1131,38 @@ color:#000000;
 }
 
 /* ==========================================================================
-Downloads page
-========================================================================== */
+   Downloads page
+   ========================================================================== */
+
 /* Downloads page header spacing */
 .downloads-header-wrapper {
     margin: 1.5rem 2rem 1.5rem;
 }
 
-/* Lines the content up with the page header above it. */
+/* Main content spacing */
 .downloads-content {
     padding: 0 2rem;
 }
 
-/* ---- Datasets table (content/downloads/datasets.md) ---- */
+/* ---- Datasets table ---- */
+
+.downloads-datasets {
+    padding: 2rem;
+}
+
+.downloads-datasets > p {
+    margin-bottom: 1.5rem;
+    line-height: 1.6;
+    color: #405578;
+}
+
+.downloads-datasets-table {
+    width: 100%;
+    overflow-x: auto;
+}
 
 .downloads-markdown {
+    width: 100%;
     line-height: 1.65;
 }
 
@@ -1153,42 +1170,101 @@ Downloads page
     margin-bottom: 0;
 }
 
+/* Full-width table */
 .downloads-markdown table {
-    border-collapse: collapse;
-    margin-bottom: 1rem;
+    width: 100%;
+    min-width: 900px;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 1.25rem 0;
+    border: 1px solid #DCE7E3;
+    border-radius: 10px;
+    font-size: 0.95rem;
 }
 
-.downloads-markdown th,
-.downloads-markdown td {
-    border: 1px solid #ccc;
-    padding: 6px 10px;
-    text-align: left;
-}
-
+/* Table headers */
 .downloads-markdown th {
-    background-color: #f0f0f0;
+    padding: 0.9rem 1rem;
+    background-color: #E0F1EC;
+    color: #172C38;
+    font-weight: 600;
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+    border: none;
+    border-bottom: 1px solid #D5E2DE;
+}
+
+/* Keep the Samples column centered */
+.downloads-markdown th:last-child {
     text-align: center;
+}
+
+/* Table cells */
+.downloads-markdown td {
+    padding: 0.85rem 1rem;
+    border: none;
+    border-bottom: 1px solid #E5ECE9;
+    text-align: left;
     vertical-align: middle;
 }
 
-.downloads-markdown td:first-child a {
-    font-family: "IBM Plex Mono", var(--bs-font-monospace);
-    font-size: 0.9em;
+/* Alternating rows */
+.downloads-markdown tbody tr:nth-child(even) {
+    background-color: #F5F8F7;
 }
 
+.downloads-markdown tbody tr:nth-child(odd) {
+    background-color: #FFFFFF;
+}
+
+/* Hover effect */
+.downloads-markdown tbody tr:hover {
+    background-color: #EAF5F1;
+}
+
+/* Final row */
+.downloads-markdown tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* BioProject links */
+.downloads-markdown td:first-child a {
+    color: #087568;
+    font-family: "IBM Plex Mono", var(--bs-font-monospace);
+    font-size: 0.9em;
+    font-weight: 500;
+}
+
+/* Sample counts */
 .downloads-markdown td:last-child {
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.downloads-markdown tbody tr:nth-child(even) {
-    background-color: #F7F9F8;
+/* ---- Equal column widths and subtle dividers ---- */
+
+.downloads-markdown table {
+    table-layout: fixed;
+    width: 100%;
 }
 
-@media (max-width: 576px) {
-    .downloads-content {
-        padding: 0 1rem;
-    }
+/* Distribute all seven columns evenly */
+.downloads-markdown th,
+.downloads-markdown td {
+    width: 14.2857%;
+    border-right: 1px solid #E5EAE8;
+}
+
+/* Remove divider after the final column */
+.downloads-markdown th:last-child,
+.downloads-markdown td:last-child {
+    border-right: none;
+}
+
+/* Keep BioProject accessions on one line */
+.downloads-markdown td:first-child {
+    white-space: nowrap;
 }
 
 
@@ -2053,6 +2129,8 @@ textarea.data-chat-input::placeholder {
 }
 
 
+
+
 /* ==========================================================================
 Responsive
 ========================================================================== */
@@ -2450,6 +2528,19 @@ Responsive
 
     .data-chat-log {
         padding: 16px;
+    }
+    /* ---- Downloads Page ---- */
+
+    .downloads-header-wrapper {
+        margin: 1rem 1rem 1.25rem;
+    }
+
+    .downloads-content {
+        padding: 0 1rem;
+    }
+
+    .downloads-datasets {
+        padding: 1rem;
     }
 
 
