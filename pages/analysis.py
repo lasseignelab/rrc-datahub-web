@@ -1783,7 +1783,7 @@ layout = html.Div(
             [
                 dcc.Location(id="url"),
                 create_page_header(
-                    title="Gene Expression Explorer",
+                    title="Gene Expression Analysis",
                     description=(
                         "Explore gene expression across PKD datasets by "
                         "filtering for key research characteristics, then choose"

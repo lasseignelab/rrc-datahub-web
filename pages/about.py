@@ -14,6 +14,7 @@ from dash import dcc, html
 
 from components.navbar import ABOUT_MENU
 from components.page_header import create_page_header
+from components.footer import footer
 from config import DATASET_COUNT, SAMPLE_COUNT, UPDATED, VERSION
 
 dash.register_page(
@@ -236,5 +237,6 @@ layout = html.Div(
             fluid=True,
             className="py-4 narrow-margins about-page",
         ),
+        footer(),
     ]
 )
