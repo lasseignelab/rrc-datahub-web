@@ -24,7 +24,7 @@ GENCODE release 50 annotation, and quantified with Salmon. Gene-level transcript
 
 nf-core/rnaseq results are not fully reproducible between runs, so the
 processed outputs for each release are archived on Zenodo (v0.2.0:
-[Zenodo DOI pending]; v0.1.0:
+[doi:10.5281/zenodo.25070512](https://doi.org/10.5281/zenodo.25070512); v0.1.0:
 [doi:10.5281/zenodo.24325117](https://doi.org/10.5281/zenodo.24325117)).
 
 #### Metadata curation

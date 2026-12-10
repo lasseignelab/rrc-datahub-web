@@ -6,7 +6,7 @@ available, please cite the DataHub website and the version you used:
 > <https://datahub.pkdrrc.lasseigne.org/>
 
 If you use the processed data, please also cite the Zenodo archive for that
-release (v0.2.0: [Zenodo DOI pending]; v0.1.0:
+release (v0.2.0: [doi:10.5281/zenodo.25070512](https://doi.org/10.5281/zenodo.25070512); v0.1.0:
 [doi:10.5281/zenodo.24325117](https://doi.org/10.5281/zenodo.24325117)).
 
 Please also cite the original study for each dataset you use (see Datasets

@@ -1,6 +1,6 @@
 Versions are numbered MAJOR.MINOR.PATCH (for example, 0.1.0).
 
-#### v0.2.0 — 2026-12-14
+#### v0.2.0 — 2026-12-10
 
 - 10 human bulk RNA-seq datasets (209 samples), processed with the same
   pipeline as the mouse data and aligned to the human reference genome
