@@ -10,7 +10,8 @@ import it from tpm_violin_plot.py as usual.
 
 from __future__ import annotations
 
-from typing import Optional, Sequence, Union
+import textwrap
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -26,22 +27,42 @@ DEFAULT_COLORS = [
 ]
 
 
+def _wrap_group_label(label: str, width: int = 20) -> str:
+    """Wrap long group labels without removing any of their text."""
+    return "<br>".join(
+        textwrap.wrap(
+            str(label),
+            width=width,
+            break_long_words=True,
+            break_on_hyphens=False,
+        )
+    )
+
+
 def plot_tpm_violin_plotly(
     data: pd.DataFrame,
     group_col: str,
     value_col: str = "TPM",
-    group_order: Optional[Sequence[str]] = None,
-    palette: Optional[Union[dict, list]] = None,
+    group_order: Sequence[str] | None = None,
+    palette: dict | list | None = None,
     log_scale: bool = True,
     pseudocount: float = 1.0,
     point_size: float = 5.0,
     point_opacity: float = 0.7,
     jitter: float = 0.3,
-    title: Optional[str] = None,
+    title: str | None = None,
     show_n: bool = True,
-    stat_test: Optional[str] = None,
-    group_label: Optional[str] = None,
+    show_stats: bool = False,
+    group_label: str | None = None,
+    dataset_accession: str | None = None,
 ) -> go.Figure:
+    """Build a violin + box + jittered-points figure of TPM by group.
+
+    The title is the main line (``title``) with a smaller subtitle line
+    beneath it holding the dataset accession and, when ``show_stats`` is
+    True, the test name and p-value. The test is picked from the number of
+    groups plotted (see ``select_stat_test``).
+    """
     data = data.dropna(subset=[group_col, value_col]).copy()
 
     if group_order is None:
@@ -106,44 +127,54 @@ def plot_tpm_violin_plotly(
                 x=x_jittered,
                 y=grp_data,
                 mode="markers",
-                marker=dict(color="black", size=point_size, opacity=point_opacity),
+                marker={"color": "black", "size": point_size, "opacity": point_opacity},
                 name=name,
                 showlegend=False,
             )
         )
 
-    full_title = title or ""
-    if stat_test:
-        pval = _run_stat_test(data, group_col, plot_col, group_order, stat_test)
-        if pval is not None:
-            full_title = f"{full_title}  (p={pval:.3g})".strip()
+    stat_label = (
+        stat_summary(data, group_col, value_col, group_order) if show_stats else None
+    )
+    full_title = build_title(title, dataset_accession, stat_label)
 
     axis_label = group_label if group_label is not None else group_col
+
+    # Wrap long group labels while preserving their full names.
+    wrapped_group_order = [_wrap_group_label(str(group)) for group in group_order]
+
+    # Plotly sizes the bottom margin (automargin) so the wrapped labels, the
+    # axis title and the legend never overlap, however many lines the labels
+    # need or however narrow the plot gets.
     fig.update_layout(
-        title=full_title,
-        xaxis_title=axis_label,
+        title={"text": full_title, "x": 0.05, "xanchor": "left"},
+        xaxis={
+            "title": {"text": axis_label, "standoff": 12},
+            "automargin": True,
+            "tickmode": "array",
+            "tickvals": list(range(len(group_order))),
+            "ticktext": wrapped_group_order,
+        },
         yaxis_title=ylabel,
-        xaxis=dict(
-            tickmode="array",
-            tickvals=list(range(len(group_order))),
-            ticktext=list(group_order),
-        ),
         violingap=0.3,
         violinmode="overlay",
         boxmode="overlay",
         plot_bgcolor="white",
         paper_bgcolor="white",
-        legend=dict(
-            title_text=axis_label,
-            orientation="h",
-            yanchor="top",
-            y=-0.25,
-            xanchor="left",
-            x=0,
-        ),
-        font=dict(family="Arial", size=13),
+        # Anchored to the bottom of the figure, not the plot area, so the
+        # legend stays below the axis title at every size.
+        legend={
+            "title_text": axis_label,
+            "orientation": "h",
+            "yref": "container",
+            "yanchor": "bottom",
+            "y": 0,
+            "xanchor": "left",
+            "x": 0,
+        },
+        font={"family": "Arial", "size": 13},
         autosize=True,
-        margin=dict(b=160),
+        margin={"b": 40},
     )
     fig.update_xaxes(showgrid=False, linecolor="black", ticks="outside")
     fig.update_yaxes(
@@ -156,7 +187,35 @@ def plot_tpm_violin_plotly(
     return fig
 
 
-def _resolve_palette(palette: Optional[Union[dict, list]], group_order: list) -> list:
+# Middle dot between the pieces of the subtitle line.
+SUBTITLE_SEPARATOR = " \u00b7 "
+
+
+def build_title(
+    title: str | None,
+    dataset_accession: str | None = None,
+    stat_label: str | None = None,
+) -> str:
+    """Return the plot title: a main line plus an optional subtitle line.
+
+    The subtitle joins the dataset accession and the statistics summary with
+    a middle dot, e.g. ``Dataset PRJNA123456 · Mann-Whitney U, p=0.012``.
+    Plotly renders the ``<sup>`` text smaller, which keeps the p-value out of
+    the main heading. With neither extra, the title is returned unchanged.
+    """
+    main = title or ""
+    parts = []
+    if dataset_accession:
+        parts.append(f"Dataset {dataset_accession}")
+    if stat_label:
+        parts.append(stat_label)
+    if not parts:
+        return main
+    subtitle = "<sup>" + SUBTITLE_SEPARATOR.join(parts) + "</sup>"
+    return f"{main}<br>{subtitle}" if main else subtitle
+
+
+def _resolve_palette(palette: dict | list | None, group_order: list) -> list:
     if palette is None:
         return [
             DEFAULT_COLORS[i % len(DEFAULT_COLORS)] for i in range(len(group_order))
@@ -169,23 +228,84 @@ def _resolve_palette(palette: Optional[Union[dict, list]], group_order: list) ->
     return list(palette)
 
 
+STAT_TEST_NAMES = {
+    "mannwhitney": "Mann-Whitney U",
+    "kruskal": "Kruskal-Wallis",
+}
+
+
+def select_stat_test(n_groups: int) -> str | None:
+    """Return the test key for ``n_groups`` groups, or None if fewer than 2.
+
+    2 groups -> Mann-Whitney U; 3 or more -> Kruskal-Wallis.
+    """
+    if n_groups < 2:
+        return None
+    if n_groups == 2:
+        return "mannwhitney"
+    return "kruskal"
+
+
+def stat_summary(
+    data: pd.DataFrame,
+    group_col: str,
+    value_col: str,
+    group_order: Sequence[str],
+) -> str:
+    """Pick and run the test for the plotted groups; return a short summary.
+
+    Used for both the plot title and the Analysis page caption. Both tests are
+    rank-based, so raw and log-transformed values give the same p-value.
+    """
+    test_name, pval = stat_result(data, group_col, value_col, group_order)
+    if test_name is None:
+        return "statistics need 2 or more groups"
+    if pval is None:
+        return f"{test_name}: p-value not computable"
+    return f"{test_name}, p={pval:.3g}"
+
+
+def stat_result(
+    data: pd.DataFrame,
+    group_col: str,
+    value_col: str,
+    group_order: Sequence[str],
+) -> tuple[str | None, float | None]:
+    """Pick and run the test for the plotted groups; return (name, p-value).
+
+    The name is None with fewer than 2 groups. The p-value is None when the
+    test cannot be computed (e.g. every value identical). Shared by the plot
+    title, the Analysis page captions and the CSV download so they always agree.
+    """
+    group_order = list(group_order)
+    stat_test = select_stat_test(len(group_order))
+    if stat_test is None:
+        return None, None
+    pval = _run_stat_test(data, group_col, value_col, group_order, stat_test)
+    if pval is None or np.isnan(pval):
+        pval = None
+    return STAT_TEST_NAMES[stat_test], pval
+
+
 def _run_stat_test(
     data: pd.DataFrame,
     group_col: str,
     value_col: str,
     group_order: list,
     stat_test: str,
-) -> Optional[float]:
+) -> float | None:
+    """Run ``stat_test`` across the groups; None if scipy cannot compute it."""
     groups = [data.loc[data[group_col] == g, value_col].values for g in group_order]
-    if stat_test == "mannwhitney":
-        if len(groups) != 2:
-            print("Warning: mannwhitney requires exactly 2 groups; skipping stat test.")
-            return None
-        _, p = stats.mannwhitneyu(groups[0], groups[1], alternative="two-sided")
-        return p
-    if stat_test == "kruskal":
-        _, p = stats.kruskal(*groups)
-        return p
+    try:
+        if stat_test == "mannwhitney":
+            _, p = stats.mannwhitneyu(groups[0], groups[1], alternative="two-sided")
+            return float(p)
+        if stat_test == "kruskal":
+            # Raises ValueError when every value is identical (e.g. all TPM 0).
+            _, p = stats.kruskal(*groups)
+            return float(p)
+    except ValueError:
+        return None
     raise ValueError(
-        f"Unknown stat_test: {stat_test!r}. " "Use 'mannwhitney' or 'kruskal'."
+        f"Unknown stat_test: {stat_test!r}. Use 'mannwhitney' or 'kruskal'."
     )

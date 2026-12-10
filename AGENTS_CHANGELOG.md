@@ -4,7 +4,595 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-08
+
+### Merge `develop` (v0.2.0 content, data chat, gunicorn, Analysis/Downloads rename) into `feature/render-db-upload`
+- Conflict resolved in this changelog only: both sides kept; this branch's "Document Render database update procedure" entry moved under develop's existing 2026-11-11 heading so the log stays newest first. `AGENTS.md` merged without conflict (this branch's "Updating the Render database" section and develop's layout, env-var and gunicorn edits touch different parts).
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (v0.2.0 About and Downloads content) into `feature/allow-pasting-multiple-genes`
+- Conflicts resolved in `content/about/user-guide.md` (Step 3 keeps this branch's Enter and paste instructions and develop's sentence on species-specific gene symbols) and this changelog (both sides kept).
+- (Agent: Claude Opus 5.5)
+
+### About page: Heersink School of Medicine and IDAR grant number (branch `feature/v0.2.0-about-and-downloads`)
+- `content/about/overview.md`, `content/about/contact.md`: Lasseigne Lab now placed in the UAB Heersink School of Medicine (contact: department, school, university).
+- `content/about/funding.md`: grant cited as U54DK126087-07, attributed to the Informatic and Data Analytics Resource (IDAR), the DataHub's own portion of the UAB Childhood Cystic Kidney Disease Core Center U54, instead of the core project number U54DK126087 to the center as a whole.
+- Left unchanged: how-to-cite publisher (institution), acknowledgments (lab list and UAB IT-Research Computing), footer logo alt text, Cheaha mentions.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-07
+
+### Age range: boxes level with the Unit, Sex and Scientific name dropdowns (Claude Opus 5.5)
+- Bug: since the visible "Minimum"/"Maximum" labels were added above the age boxes, the boxes sat about 28 px below the Sex and Scientific name dropdowns, and the row's `align-items-center` lifted the Unit label and dropdown above the boxes.
+- `pages/analysis.py`: the "Minimum"/"Maximum" labels now sit below their boxes (still `<label htmlFor>`, so each box keeps its accessible name); "Age range" stays the visible heading. The boxes' group and the row use `align-items-start`, the row lost its `mt-1`, and the "–" is centred on the 32 px boxes (`lineHeight: 32px`, `pb-1` removed). `assets/style.css`: `.age-bound-label` has a top margin instead of a bottom one.
+- Checked in the browser: at 1440 px the Scientific name, Sex and Unit dropdowns all start at the same height and the age boxes are centred on them (boxes 32 px, dropdowns 34 px); at 320 px (400% zoom) the labels stay under their boxes, Unit wraps below, no horizontal scrolling.
+
+### Gene selection: Enter adds an exact name; genes are added only on paste or Enter (Claude Opus 5.5, branch `feature/allow-pasting-multiple-genes`)
+Addresses PR review comments.
+- Enter: Dash 4's own Enter handler toggled the first option shown, so it could deselect an already-selected gene listed first (e.g. Pkd1l1 while typing "Pkd1"), pick a partial match, or do nothing before the server's matches arrived. `assets/gene_paste.js` now blocks it (capturing `keyup` listener at `document`, so React's listener never sees Enter in the gene search box) and sends the box text to a new `dcc.Store` `gene-text-submit` (`{"text", "source": "enter", "n"}`) via `dash_clientside.set_props`. The server adds only exact names (case-insensitive) in the selected dataset; a gene already selected stays selected ("Pkd1 is already selected."); a partial name adds nothing and is reported as unknown.
+- Typing no longer adds genes: typing a name followed by a space or comma used to add it and clear the box, because the server could not tell typing from pasting. Pastes now also go through `gene-text-submit` (`"source": "paste"`; the paste itself is cancelled and the text around the cursor is included), and `gene_search_update` adds genes only when that store triggers. Typed text with separators is only a search. A single pasted name that is no gene is put in the box as a search, without a report; when nothing is added the text stays in the box.
+- `pages/analysis.py`: `update_gene_search` gains the `gene-text-submit` input and delegates to `gene_search_update(trigger, ...)` (testable without a callback context); `add_pasted_genes(text, bioproject, current_genes, source)` no longer checks for separators. Help text: "Type a gene name and press Enter or pick it from the list, or paste a list...".
+- Removed `_SEPARATOR_HINT` ("Separate gene names with spaces, commas or line breaks." after unknown names): reviewer found it redundant with the help text; run-together names such as "AppApoe" are visible in the unknown list.
+- `tests/test_analysis.py`: tests for typing never adding genes, Enter on an exact name, on a partial name, on a selected gene, and a single pasted non-gene; hint removed from expected messages.
+- `content/about/user-guide.md`: Step 3 mentions Enter.
+
+### v0.2.0 release content: human datasets on Downloads, About page updated (uncommitted; intended branch `feature/v0.2.0-about-and-downloads`)
+- `content/downloads/datasets.md`: new Organism column; 10 human bulk RNA-seq datasets added from `lasseignelab/rrc-datahub` branch `add-human-data` (`README.md` publications, `results/transformed-metadata/*` for variant, sample type, age and run counts). Age column renamed "Age" (P = postnatal day; iPSC-derived ages marked as time in culture). PRJNA805542 and PRJNA805547 underlying variant corrected from "Not applicable" to "Not provided" to match the metadata. Note explains that Samples (n) counts runs (PRJNA1225177 and PRJNA891209 have two runs per biological sample).
+- `config.py`: VERSION 0.2.0, DATASET_COUNT 24, SAMPLE_COUNT 458 (runs, matching the app's sample table). UPDATED 2026-12-14 (release date).
+- `pages/downloads.py`: summary line says "mouse and human bulk RNA-seq datasets".
+- `pages/analysis.py`: `_SAMPLE_TYPE_LABELS` maps `ipsc_derived` to "iPSC-derived" (title-casing gave "Ipsc Derived").
+- About copy: overview, datasets, release history (new v0.2.0 entry; "Planned" points to Future directions), future directions (human data and multi-gene views done; cross-dataset comparisons added), FAQ (GENCODE release 50 for human, species-specific symbols, Heatmap and iPSC-derived glossary entries, wild-type definition covers human models), limitations (heatmap BH scope, human model systems, no ortholog matching, sex 1 of 24, run counting), methodology (human reference GRCh38 / GENCODE 50, heatmap statistics, age units), how to cite and code availability (v0.2.0). The v0.2.0 Zenodo DOI is a visible "[Zenodo DOI pending]" placeholder.
+- Run counting kept for v0.2.0 (pipeline fix not possible before release): `content/about/limitations.md` and `content/downloads/datasets.md` say tests in PRJNA1225177 and PRJNA891209 count each sample twice and that runs will be combined per sample in v0.2.1.
+- `assets/style.css` (glossary rows): a term that wrapped to more lines than its definition (e.g. "TPM (transcripts per million):" on wide screens) overlapped the next row, because the term was absolutely positioned and did not count toward the row height. The term is now floated into the left padding (`float: left; margin-left: -14rem`) and the row is `display: flow-root`, so the row grows to the taller of term and definition; the narrow-screen (<576px) stacked layout is unchanged. Checked in Chrome at 1400 and 700 px. Pre-existing on `develop`.
+- Not run yet: pytest, MegaLinter, pa11y.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-04
+
+### `?gene=` links use the selected dataset's spelling (branch `feature/allow-pasting-multiple-genes`)
+- Bug: a link such as `/analysis?datasets=<human dataset>&gene=pkd1` (from the home-page data chat or typed by hand) could open with no gene selected. `_resolve_url_genes` matched the whole gene table, could return the mouse "Pkd1", and `update_selectors` then dropped it for the human dataset without a message.
+- `pages/analysis.py`: `_resolve_url_genes` takes an optional `bioproject` and passes it to `_resolve_gene_names`, so URL genes match only genes in the selected dataset ("pkd1" → "PKD1" in a human dataset). `update_selectors` (first-load pre-selection) and `filter_gene_options` (URL genes kept as options) pass the selected dataset.
+- `tests/test_analysis.py`: `_resolve_url_genes` stubs take the new argument; new tests for a mouse-cased link opening a human dataset, for pre-selection and for the dropdown options.
+- (Agent: Claude Opus 5.5)
+
+### Pasted gene lists use the selected dataset's spelling (human datasets) (branch `feature/allow-pasting-multiple-genes`)
+- Bug: pasting into a human dataset often reported genes as "Not in this dataset". The `gene` table holds mouse and human genes, so "Pkd1" and "PKD1" are both rows; `_resolve_gene_names` matched case-insensitively across the whole table and kept whichever spelling the database returned last, and a mouse spelling was then dropped by the dataset filter.
+- `pages/analysis.py`: `_resolve_gene_names` takes an optional `bioproject` and then matches only genes with data in that dataset; a candidate spelled exactly like a gene keeps that spelling (also helps `?gene=` URLs). `add_pasted_genes` matches within the dataset first, then looks the leftover names up in the whole table to split "Not in this dataset" (shown in database spelling) from "Unknown gene names".
+- `tests/test_analysis.py`: `_stub_gene_table` models dataset genes and the bioproject argument; new tests for a human dataset ("pkd1" → "PKD1") and for the exact-spelling preference.
+- (Agent: Claude Opus 5.5)
+
+### Pasted gene lists separate dataset misses from unknown names (branch `feature/allow-pasting-multiple-genes`)
+- `pages/analysis.py`: `add_pasted_genes` now reports names that were not added in two groups: real genes with no data in the selected dataset ("Not in this dataset: ...") and names that match no gene ("Unknown gene names: ..."). The separator hint follows only the unknown names, since run-together names such as "AppApoe" land there. With nothing added the status starts "No genes added." and the text stays in the box. Report text built by the new helper `_pasted_genes_not_added_report`.
+- `tests/test_analysis.py`: expected messages updated; new tests for a mixed paste (added, not in dataset, unknown) and for a paste with only dataset misses.
+- `content/about/user-guide.md`: Step 3 says the two groups are listed separately.
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (Analysis/Downloads rename, dataset-based gene filtering) into the gene-list paste (branch `feature/allow-pasting-multiple-genes`)
+- Conflicts resolved in `pages/analysis.py`, `tests/test_analysis.py` and this changelog. Develop rebuilt the plot controls (`create_plot_selection_row`), so the paste help text and the `gene-paste-status` line were moved into the new layout.
+- Develop's gene search lists only genes with data in the selected dataset (`bioproject`). `update_gene_search`, `filter_gene_options` and `add_pasted_genes` now take `bioproject`; pasted genes are also passed through `_genes_in_dataset`, because a gene outside the dataset would not be among the dropdown options and Dash 4 would drop it. Such genes are reported as "Not found in this dataset". The callback also reruns when the dataset changes (develop's `dataset-selected` input).
+- Tests: the paste tests use the `analysis` module and the new signatures; new test that a pasted gene outside the dataset is reported and not added.
+- (Agent: Claude Opus 5.5)
+
+### Paste a gene list into Gene selection (Claude Opus 5.5)
+- `pages/analysis.py`: The gene search box now has one callback, `update_gene_search` (on `gene-select` `search_value`), which returns options, value, search text and paste status together, using the helpers `add_pasted_genes` and `filter_gene_options`. Value and options must arrive in the same response: Dash 4's dropdown drops selected values that are not among its options, so pasted genes sent by a separate callback were removed again (only genes already in the options survived). In `add_pasted_genes`, when the search text contains commas, semicolons or whitespace, it is split (`_split_gene_list`), matched case-insensitively and exactly against the gene table (`_resolve_gene_names`, factored out of `_resolve_url_genes`), and matching genes are appended to the selection in database spelling; the search box is cleared. Names with no match are reported, followed by "Separate gene names with spaces, commas or line breaks." (`_SEPARATOR_HINT`; run-together names such as "AppApoe" are deliberately not split, since all-capital human symbols give no boundary), in a new `role="status"` line (`gene-paste-status`) under the help text. A list with no match keeps its text; a single partial name followed by a space (ordinary typing) is left alone. `filter_gene_options` skips the prefix query for list text. Output `gene-select.value` uses `allow_duplicate=True` (also set by `update_selectors`) with `prevent_initial_call="initial_duplicate"`. Checked in the browser: pasting 6 genes plus one bad name selects all 6 and reports the bad name. Help text mentions pasting.
+- `assets/gene_paste.js` (new): the dropdown's search box is a one-line input, and browsers delete line breaks on paste, so a one-gene-per-line list (e.g. Apoe / App copied from a spreadsheet) arrived as "ApoeApp". A capturing `paste` listener on `.dash-dropdown-search`, active only while `#gene-select` is open (`aria-expanded`), replaces line breaks with spaces and inserts the text with `execCommand("insertText")` so React sees an input event. Checked in the browser: pasting five genes one per line selects all five. Help text and user guide now say line breaks work.
+- `tests/test_analysis.py`: tests for splitting, adding, not-found reporting, no-match, ordinary typing, and skipping the search query.
+- `content/about/user-guide.md`: Step 3 explains pasting a list.
+
+### pa11y checks the Downloads page (branch `feature/move-dataset-table-to-library`)
+- `.pa11yci`: added `http://localhost:8050/downloads` (screenshot `pa11y-reports/downloads.png`), so CI checks all four navbar pages. It had been checked by hand only.
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (multi-gene heatmap) into the Analysis/Downloads rename (branch `feature/move-dataset-table-to-library`)
+- Conflicts resolved in `pages/analysis.py` (header comment and gene-options docstring), `assets/plot_reflow.js` (header comment), `content/about/user-guide.md` (multi-gene sentence now links to [Analysis](/analysis)) and this changelog (both sides kept).
+- Develop's new code still used the old names, now renamed: `tests/test_analysis.py` (`charts.` module references → `analysis.`; three lines rewrapped to stay under 88 characters), `components/tpm_heatmap_plotly.py` and `assets/accessibility.js` comments ("Charts page" / `pages/charts.py` → Analysis page / `pages/analysis.py`), and a `pages/analysis.py` docstring ("charts URL" → "Analysis URL").
+- Verified: pytest 198 passed; pa11y 0 errors on /, /analysis, /downloads and /about; MegaLinter clean apart from the existing black/isort notes on `components/footer.py` and `pages/analysis.py`.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-03
+
+### File and code names follow the Analysis and Downloads page names (branch `feature/move-dataset-table-to-library`)
+- Files renamed with `git mv`: `pages/charts.py` → `pages/analysis.py`, `pages/library.py` → `pages/downloads.py`, `content/library/` → `content/downloads/`, `tests/test_charts.py` → `tests/test_analysis.py`, `tests/test_library.py` → `tests/test_downloads.py`.
+- Data chat link tool: `chart_link` → `analysis_link`, `build_chart_link()` → `build_analysis_link()`, `_chart_link()` → `_analysis_link()` (`components/chat_assistant.py`, its system prompt and tool list, and the tests).
+- CSS classes and ids: `.library-*` → `.downloads-*` (`downloads-header-wrapper`, `downloads-content`, `downloads-markdown`, `downloads-datasets`, `downloads-datasets-table`, `downloads-page`), `library-datasets-heading` → `downloads-datasets-heading`, and the Analysis page wrapper `charts-page` → `analysis-page`.
+- Comments and docstrings that named the Charts or Library page now say Analysis or Downloads (`pages/analysis.py`, `pages/downloads.py`, `components/data_chat.py`, `components/tpm_violin_plot_plotly.py`, `assets/plot_reflow.js`, `assets/style.css` section headings, `assets/hexcode.txt`, test docstrings and test names).
+- `AGENTS.md`: the test-naming example is now `pages/analysis.py` → `tests/test_analysis.py`, and the project layout lists `content/downloads/`.
+- Left alone: the `library_layout` sample field (sequencing library type, unrelated), generic "Plotly charts" wording, and the Downloads page H1 ("Dataset Library"). (Agent: Claude Opus 5.5)
+
+### Home-page chat disclaimer wording (branch `feature/move-dataset-table-to-library`)
+- `components/data_chat.py`: the disclaimer under the chat now ends "Check important results with further analysis." instead of "Check important results in the plots.", and says "generated by AI" without "(OpenAI)". (Agent: Claude Opus 5.5)
+- `content/about/limitations.md` and `content/about/user-guide.md`: the same wording on the About page ("with further analysis"; "(OpenAI)" removed from limitations.md). (Agent: Claude Opus 5.5)
+
+### Downloads page description no longer mentions filters or search (branch `feature/move-dataset-table-to-library`)
+- `pages/library.py`: removed "Use the filters or search bar to find datasets based on organism, variant, sample type, and more." from the page header description, since filters and search are future functionality. It now reads "Browse and explore all available PKD research datasets." `tests/test_library.py` checks the description. (Agent: Claude Opus 5.5)
+
+### Charts → Analysis (`/analysis`) and Library → Downloads (`/downloads`); Analysis now first (branch `feature/move-dataset-table-to-library`)
+- `components/navbar.py`: tabs are now Home, Analysis, Downloads, About (desktop and mobile menus).
+- Web addresses changed to match: `pages/charts.py` registers `/analysis` (name and title "Analysis | PKD RRC DataHub") and `pages/library.py` registers `/downloads` ("Downloads | PKD RRC DataHub"). The old `/charts` and `/library` addresses now show the 404 page; the site is new, so breaking bookmarks was accepted. Module and file names (`pages/charts.py`, `pages/library.py`, `content/library/`) and page H1s ("Gene Expression Explorer", "Dataset Library") are unchanged.
+- Every in-app reference uses the new addresses and names: the data chat's `build_chart_link()` now returns `/analysis?...`, and its system prompt and `chart_link` tool description say "Analysis page (/analysis)" (the model repeats the page name to users); `content/about/user-guide.md`, `missing-values.md`, `faq.md` (Charts → Analysis) and `datasets.md` (Dataset Library → Downloads); `.pa11yci` checks `/analysis` (screenshot `analysis.png`). Chat conversations saved in a browser tab before this change keep their old `/charts` links.
+- Tests: new `tests/test_navbar.py` (tab order, names and addresses in both menus, and the two browser titles); `test_app.py`, `test_library.py`, `test_about.py`, `test_charts.py` and `test_chat_assistant.py` use the new addresses. (Agent: Claude Opus 5.5)
+
+### Dataset table moves from the About page to the Library page (branch `feature/move-dataset-table-to-library`)
+- `content/library/datasets.md` (new): the dataset table and its note on the "Underlying variant" and "Not provided" values, moved unchanged from `content/about/datasets.md`.
+- `content/about/datasets.md`: keeps the release summary and the "please also cite the original study" note, and now links to the [Dataset Library](/library) for the full list.
+- `pages/library.py`: renders a "Datasets" section card (H2) under the page header, with a summary line built from `config` (`VERSION`, `DATASET_COUNT`, `SAMPLE_COUNT`) and the table in a focusable, labelled `.table-scroll` region (`role="region"`, "Dataset table, scrolls horizontally"), so it scrolls inside its own box on phones and at 400% zoom (WCAG 1.4.10). Added a page title ("Dataset Library | PKD RRC DataHub"), a file header comment, and docstrings. Removed unused copies of `VERSION`/`UPDATED`/`GITHUB_URL`/`logo()` left over from the home page; the local `VERSION = "0.1"` was out of date and would have shadowed `config.VERSION`.
+- `assets/style.css`: the dataset-table rules (monospace accession links, centred sample counts, striped rows) move from `#datasets ~ .about-markdown` to `.library-markdown`, which also gets the base table borders and header shading. `.library-content` aligns the content with the page header.
+- Tests: new `tests/test_library.py` (one H1 then the H2, one table row per dataset in `config.DATASET_COUNT`, no markdown headings, focusable labelled scroll region, and a browser check that the table renders); `tests/test_about.py` checks the About section no longer has the table and links to `/library`.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-02
+
+### Plot message wraps at 400% zoom
+- `pages/charts.py`: `_message_figure` names its annotation "plot-message".
+- `assets/plot_reflow.js`: `fitMessage` rewraps that annotation's text to the plot's width (about 9 px per character at Arial 16 px, words kept whole) whenever the figure or its size changes, and restores the server text when wider. Plotly does not wrap text, so at 400% zoom (plot about 140 px wide) messages such as "Type a gene name in Gene selection to plot it." were cut off at both edges.
+
+### Gene selection starts empty
+- `pages/charts.py`: The Gene selection box no longer preloads the first 50 genes alphabetically or selects the first one; those are unannotated (e.g. 0610005C13Rik) and made the data look unannotated. The box starts empty (placeholder "Type a gene name, e.g. Pkd1") unless genes come from the URL (home-page search or chat link); `filter_gene_options` lists up to 50 prefix matches only once the user types, plus genes already selected; `update_selectors` keeps URL or current genes but adds no default; `_initial_genes` removed. The empty plot reads "Type a gene name in Gene selection to plot it." and the help text says "Type to search, then pick one or more genes."
+- `tests/test_charts.py`: tests for empty options before typing, no default gene, and URL genes still preselected.
+- `content/about/user-guide.md`: Step 3 says to type a gene name and pick from the matches, and that home-page genes are preselected.
+
+### Age range filter reflow at 400% zoom
+- `pages/charts.py` (Dataset Filter, Age range): at 320 px wide the minimum and maximum boxes shrank to zero width because the row could not wrap (`minWidth: 0`) and the 110 px Unit dropdown kept its space. The row now wraps (`flex-wrap`); minimum – maximum are one group (boxes at least 3rem wide) and the Unit label plus dropdown another, which moves below them, with the label above the dropdown if still too narrow. Desktop layout is unchanged (one row). Pre-existing on `main`, found during the #65 accessibility check (WCAG 1.4.10 Reflow).
+
+### Issue #65: multi-gene heatmap on the Charts page
+- `components/tpm_heatmap_plotly.py`: New `plot_tpm_heatmap_plotly()` builds a ComplexHeatmap-style figure: one thin annotation track per metadata column (group, sex and age for now; sample type left out) stacked above a genes x samples heatmap with a shared x axis (`make_subplots`). Values are log2(TPM + 1), row z-scored by default (`scale="zscore"`, sample SD like R's `scale()`; `scale="log"` shows log2 values). Genes with no variation are left blank (grey) rather than divided by zero, and `constant_genes()` lists them for a caption.
+  - Columns: `split_col`/`split_order` keep groups in contiguous blocks with white gaps (like `column_split`); average-linkage clustering (scipy, `optimal_ordering=True`) orders samples within each block and orders genes unless the caller passes `gene_order`.
+  - Annotation tracks are categorical heatmaps with stepped colourscales; categories are listed in the legend under their track name (not colour alone); "Not provided"/"Not applicable" are always grey and last. Track colours avoid blue and red entirely so no track reads as part of the z-score scale: `ANNOTATION_COLORS` is a colorblind-safe set from the Okabe-Ito and Tol palettes (orange, near-black, olive, purple, sand, green) and continues across tracks so two tracks never share colours; `ordered_palette()` gives light-to-dark greens for ordered categories such as age. The split column's legend follows `split_order`. The group track is the exception to the no-blue/red rule: the Charts page will pass the violin plot's group palette (`stable_palette` from `DEFAULT_COLORS`) so each group has the same colour in both plots.
+  - `SEX_PALETTE` (female purple `#AA4499`, male sand `#DDCC77`, keyed to the lowercase database values) keeps the sex track off the z-score's blue-red scale, which the earlier default colours (light blue / rose) blended into.
+  - Legends: the z-score colour bar is a short horizontal bar with a fixed pixel length (`COLORBAR_LEN_PX` = 180; a fraction of the plot width became too short to draw on narrow screens, and Plotly then failed with "axis scaling" and kept the old figure) instead of a full-height bar on the right. The figure draws the bar and the track/stats legends as two centred rows (legend centred so Plotly does not wrap it); `assets/plot_reflow.js` joins them into one centred row when they fit.
+  - Title: each subtitle piece on its own `<sup>` line (`heatmap_title`: dataset; "Statistics (stars): Group differences only (Sex and Age not tested)"; "<test>, BH-adjusted across N genes"; small-sample warning) instead of one line joined with dots, which ran past the figure's right edge on mid-width screens. The title is pinned to the figure's top edge (`yref="container"`, `pad.t` 30 px) and the top margin grows with the number of lines, so it never drifts into the tracks when the figure's height changes.
+  - Tracks with no information: `drop_missing_annotations` (default on) leaves out an annotation track that is "Not provided"/"Not applicable" for every sample (`informative_annotations`), e.g. sex in many datasets; the split and stats columns are always kept, and the subtitle only names shown tracks as not tested. On the Charts page the caption says which tracks are hidden and why ("Sex is not shown because it is not provided for any of these samples.") and the stats sentence names only shown tracks (`_shown_tracks`).
+  - Hover shows gene, sample, TPM, the plotted value and the sample's metadata. Height grows with the number of genes. Title reuses `build_title()` from the violin module.
+  - Statistics (`stats_col`, e.g. genotype): `gene_stats()` tests each gene with the violin plot's own `stat_result()` (Mann-Whitney U for 2 groups, Kruskal-Wallis for 3+, where a star means some group differs), then BH-adjusts (`scipy.stats.false_discovery_control`) across the genes plotted. Genes with no variation are not tested and not counted in the adjustment. Stars (* < 0.05, ** < 0.01, *** < 0.001, adjusted) sit in a column to the right of the rows with no column title; a "Statistics: <variable> only" legend group next to the track legends lists the cut-offs (transparent markers, so no colour implies a meaning), and the subtitle names the tested variable, the tracks that were not tested ("Statistics (stars): Group differences only (Sex and Age not tested)"), the test, adjustment and gene count, so stars aren't read as sex or age effects. When two groups are too small for Mann-Whitney U ever to reach p < 0.05 (`min_attainable_p()`, e.g. 3 vs 3 -> 0.1), the subtitle says so, so a missing star isn't read as "no difference". Each cell's hover shows its gene's test, p and adjusted p.
+- `pages/charts.py`: Wired the heatmap into the Charts page.
+  - Gene dropdown (`gene-select`) is now multi-select, labelled "Gene selection", with a clear-all button (`clearable=True`; cleared = caption "Select one or more genes to plot.") and help text (one gene = violin plot, 2 to 50 = heatmap). `_as_gene_list()` normalises its value. URLs accept `?gene=Pkd1`, `?gene=Pkd1,Pkd2` or repeated `gene=` (`_url_gene_candidates`, `_resolve_url_genes`; `_resolve_url_gene` kept and returns the first); `filter_gene_options` and `update_selectors` keep all selected/URL genes.
+  - `update_plot` keeps the violin path for one gene and calls `_update_heatmap` for several: new `_get_heatmap_data()` query (run, gene, TPM, genotype, sex, age label matching the age filter via `_age_label`), age filter conditions shared through new `_age_conditions()` (pulled out of `_get_tpm_data`, unchanged). Group colours come from `_stable_palette()` (same as the violin), sex from `SEX_PALETTE`, age greens in age-filter order; stars follow the "Add statistics" toggle; at most `_MAX_HEATMAP_GENES` (50): over the limit nothing is plotted or tabled and the caption and table status say how many genes are selected and to remove some (no silent trimming). The dropdown's built-in "Select all" (Dash 4) selects only the 50 loaded search results, so it is hidden for the gene dropdown via `.gene-select-col` in `assets/style.css`; "Deselect all" and the clear-all x remain. The graph keeps id `violin-plot`; for the heatmap, update_plot sets its height and adds class `plot-heatmap` to `#plot-container`.
+  - "Heatmap tracks" checklist (`heatmap-tracks`, Sex and Age, both ticked by default; shown only when 2+ genes are selected via `toggle_heatmap_tracks`): unticking a track leaves it off the heatmap without changing which samples are plotted (the Sex and Age dropdowns stay sample filters). Group is always drawn (`_chosen_tracks`). The caption explains only tracks hidden for lack of data, not ones the user unticked. A checkbox is removed when the selected Sex or Age filter values are all "Not provided"/"Not applicable" (`_available_tracks`, so the track would be dropped anyway); with neither left, the checklist column is hidden. `assets/accessibility.js` links its help text (`DESCRIBED_BY_MAP`); the checklist sits in a `role="group"` labelled by "Heatmap tracks".
+  - `_heatmap_caption()` is the figure's text description: genes plotted, samples and groups, how rows/columns are ordered, blank (no-variation) and missing genes, and with stats which genes differ, that BH covers only the genes tested here (not genome-wide), and that only groups were tested (not sex or age). The CSV method line says the same.
+  - `update_table` for several genes (`_update_heatmap_table`): wide table, one row per sample (Sample, Group, Sex, Age, then `<gene> TPM` columns), so the CSV holds the values behind every heatmap cell; heading mirrors the heatmap title and, with stats on, counts genes that differ; CSV `#` lines add the method and each gene's p / adjusted p (comma-free).
+  - Download file names: one gene keeps `<dataset>_<gene>`; a heatmap is `<dataset>_heatmap_<n>_genes` however many genes, so names stay short (`_download_name`).
+- When nothing can be plotted (no genes, over the gene limit, a plot filter with nothing selected, or no matching samples), `update_plot` shows the message in place of the plot (`_message_figure`: no traces, axes hidden, centred text) instead of an empty grid; the caption repeats it for screen readers.
+- `assets/style.css`: `#plot-container.plot-heatmap` drops the 16:9 box so the heatmap's own height is used.
+- `assets/plot_reflow.js`: Heatmap layout handling. All Plotly calls go through `apply`/`resizePlot`: one change at a time (busy flag), never from inside Plotly's own `plotly_afterplot` handler (`schedule` defers with setTimeout; calling Plotly there re-entered the draw and crashed it), and trace + layout changes in a single `Plotly.update`. Wide screens: `placeLegendRow` measures the drawn legend and joins the colour bar and legend into one centred row when bar + gap + legend fit the plot area (`rowPlan`), otherwise keeps the server's two centred rows; nothing is placed outside the plot area, because Plotly otherwise grows the margins and squeezes the heatmap. Narrow screens (below 576 px, or when the legend alone does not fit): title and subtitle wrapped to the width (`wrapTitle`; Plotly does not wrap titles), margins fitted to the longest label (`narrowMargins`), colour bar and legend use the full figure width, legend stacked vertically, long legend labels wrapped (`narrowNames`), graph box grown to fit; restored on wider screens. Width: the heatmap's width is set explicitly (`sizeUpdate`) and kept in step with the box on window resize, box resize (ResizeObserver) and page visibility; `Plotly.Plots.resize` is not used (after it, Plotly drew the colour bar and legend as if the plot were half its height, over the heatmap), and each narrow/wide switch ends with `Plotly.redraw` for the same reason. While narrow, the layout is redone whenever the width changes (e.g. zooming from 200% to 400%; it used to keep the first narrow width's title wrapping and colour-bar length, so both ran off the screen), always from the server title and original legend labels. Tested in the browser at window widths from 360 to 960 px, shrinking and growing, with statistics on and off: no title, colour bar or legend outside the figure or overlapping the heatmap. The violin path is unchanged. `violinWideLayout` restores the desktop layout for both plot types; `heatmapExportFigure` restores the colour bar and legend labels and joins/centres the legend row for the 1000 px export.
+- `assets/accessibility.js`: PNG download exports the heatmap at its own height (violin stays 1000x600). The graph's aria-label follows the plot type (violin, heatmap, or "No plot shown" for a message figure) instead of always saying violin.
+- `tests/test_charts.py`: Tests for URL gene parsing, gene-list handling, download names, age labels, group palette, heatmap caption and stats sentence, `update_plot` routing (violin vs heatmap, colours, stats toggle, gene cap, empty selection) and the wide table, heading and CSV header.
+- Graph id renamed `violin-plot` -> `expression-plot` (it shows a violin plot or a heatmap) in `pages/charts.py`, `assets/plot_reflow.js`, `assets/accessibility.js` and `assets/style.css`. Internal JS names (`violinWideLayout`, `labelViolinPlot`) are unchanged.
+- Charts page header now says one gene gives a violin plot and several give a heatmap.
+- `content/about/user-guide.md`: Steps 1, 3 and 4 cover multi-gene selection (Gene selection, clear-all, 2 to 50 genes), Heatmap tracks, heatmap statistics (per-gene test, BH adjustment across the selected genes only, star cut-offs, groups only, small-sample note), reading the heatmap (z-scored log2(TPM + 1), clustering, colour tracks, hidden empty tracks) and the per-sample table.
+- `tests/test_tpm_heatmap_plotly.py`: 52 tests (including a check that no track colour is blue or red, statistics against scipy and a hand-computed BH; matrix building, z-scoring, constant genes, metadata cleaning, split/cluster ordering, track encoding and colours, figure structure, hover, errors).
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-01
+
+### Issue #59: stats result on the Charts table and in the CSV download
+- `components/tpm_violin_plot_plotly.py`: New `stat_result()` returns `(test name, p-value)`; `stat_summary()` now builds its text from it so the plot title, captions and CSV always agree.
+- `pages/charts.py`: `update_table` takes the "Add statistics" choice. The table title now mirrors the plot title: a main line (`{gene} expression by group`) and a smaller subtitle (`Dataset PRJNA… · 10 samples · 3 groups · Kruskal-Wallis, p=0.0349`), the stats part only when stats are on; the subtitle has `role="status"`. A hidden `#csv-header` div carries the lines for the top of the CSV.
+- 400% zoom / WCAG 1.4.10 Reflow fixes on the Charts page:
+  - Table: title and subtitle moved out of `<caption>` into `#table-heading` (the table is named by `aria-labelledby`), and the table sits in a focusable, labelled `.table-scroll` region so it scrolls inside its own box instead of running off the card.
+  - Plot: new `assets/plot_reflow.js`. Below 576px the tick labels wrap and carry each group's n, the legend is hidden (the axis names every group), the subtitle breaks onto separate lines, and margins/font shrink; the server layout is restored above 576px. `assets/style.css` drops the 16:9 box below 576px and gives the graph (not the figure) a 520px height, so the figure grows to fit its caption.
+  - Plot caption: group names are now in quotes, since names like `Pkhd1Cre; Pkd2 F/F` contain semicolons and made the comma-separated list hard to read.
+  - Mobile (hamburger) menu: capped at the screen height below the sticky navbar (`max-height: calc(100dvh - 60px)`) and scrolls inside itself, so every page link can be reached at 400% zoom.
+  - PNG download (`assets/accessibility.js`) always exports the desktop layout via `window.violinWideLayout`.
+- `assets/style.css`: `.table-title` / `.table-subtitle` style the two heading lines.
+- `assets/accessibility.js`: The CSV download starts with full-sentence `# ` lines (title, plus the stats line when stats are on), then a blank line, then the table. Lines are comma-free so each stays in one spreadsheet cell; the `#` lets R (`comment.char = "#"`) and pandas (`comment="#"`) skip them. The file name is unchanged.
+- Tests: `stat_result()` (two groups, one group, not computable), `_csv_header()` and `_table_heading()` (stats off, stats on, one group).
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-11-30
+
+### Issue #63: wild-type glossary definition
+- `content/about/faq.md`: Rewrote the glossary "Wild-type" entry to define it
+  on its own terms (a mouse of a given strain without the genetic
+  modification under investigation) rather than as a generic control, and to
+  note that wild-type animals are healthy controls while other genotypes can
+  also serve as controls. Requested by Cameron McPhail on PR #62.
+- `pages/charts.py`, `content/about/user-guide.md`: Renamed the
+  `require-wildtype` filter label from "Only include datasets with matching
+  controls" to "Only include datasets with matching wild-type samples", since
+  the filter checks for wild-type samples, not controls in general.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-11-25
+
+### Issues #25 and #42: missing-value terminology
+- Clarified missing-value terminology. Added an About-page "Missing values"
+  section (`#missing-values`) and glossary entries (Not provided, Not
+  applicable, (n), wild-type); aligned wording in methodology, user guide and
+  limitations; added `assets/anchor_scroll.js` so cross-page hash links scroll
+  to their target.
+- Labels are always spelled out ("Not provided", "Not applicable"), capitalized
+  as stored in the data; NP/NA abbreviations removed from the Charts filters,
+  the About sidebar and every About section.
+- `pages/charts.py`: Dataset Filter note links to `/about#missing-values`; the
+  (n) sample-count note sits on the Found Dataset(s) count line.
+- `assets/style.css`: glossary rows pin the term in a left column instead of a
+  grid, so inline links stay on the definition line.
+- (Agent: Claude Opus 5.5)
+
+### Issue #33: dataset accession and p-value in the TPM plot title
+- `components/tpm_violin_plot_plotly.py`: New `dataset_accession` argument and `build_title()`. The title is now a main line plus a smaller subtitle line (`<sup>`), e.g. `Dataset PRJNA123456 · Mann-Whitney U, p=0.012`, so the p-value no longer sits in the heading. Title is left-aligned. With no accession and no stats the title is unchanged.
+- `pages/charts.py`: Plot title is now `"{gene} expression by group"` (was just the gene) and passes the selected BioProject as `dataset_accession`.
+- `tests/test_tpm_violin_plot_plotly.py`: Updated the stats-title assertions for the subtitle format; added tests for the accession subtitle.
+- Built on the `feature/automatic-stats-test-selection` branch (PR #57).
+- (Agent: Claude Sonnet 5.5)
+
+---
+
+## 2026-11-23
+
+### Dropdowns: site focus ring
+- `assets/style.css`: Dash 4 dropdowns (`button.dash-dropdown`) showed only a 1px dark outline over their gray border on keyboard focus. Added `button.dash-dropdown:focus-visible` with the site ring (2px `--uab-green`, 2px offset). Verified with a real Tab press on the Charts page: computed outline `rgb(37, 89, 89) solid 2px`, offset 2px.
+- (Agent: Claude Opus 5.5)
+
+### Charts: dropdown accessible names include their visible label
+- Dash 4 renders `dcc.Dropdown` as a `<button>` whose own `aria-labelledby` points only at its value spans, so screen readers announced e.g. "Yes, button" / "0610005C13Rik, button" without the label. `applyLabels()` in `assets/accessibility.js` skipped any element that already had `aria-labelledby`, so the label was never added.
+- `assets/accessibility.js`: `applyLabels()` now prepends the label id to Dash's `aria-labelledby` (e.g. "stat-test-label stat-test-value-count stat-test-value" -> "Add statistics Yes"). `LABEL_MAP` extended from 6 to all 11 Charts dropdowns (added gene, sample type, scientific name, sex, underlying variant). The MutationObserver also watches `aria-labelledby` so a React re-render can't drop the label; `applyLabels()` writes only when the label id is missing, so no loop.
+- `pages/charts.py`: Gene label gets `id="gene-select-label"` (it only had `htmlFor`, which an explicit `aria-labelledby` overrides).
+- Verified in the browser: all 11 dropdowns named "<label> <value>" on load and after a keyboard value change; keyboard open/select/close unchanged (checked against the committed version); no console errors. Charts is the only page with dropdowns.
+- (Agent: Claude Opus 5.5)
+
+### Charts: plot caption, announced stats result, ARIA for the plot and stats help
+- `pages/charts.py`: Plot container is now an `html.Figure` (same id, so the plot/table toggle still works) with an `html.Figcaption` holding `#plot-caption` (`role="status"`). `update_plot` writes a text description, e.g. "Violin plot of log₁₀(TPM + 1) for Pkd2 across 2 groups: KO, WT. Mann-Whitney U, p=0.00794.", so the stats result reaches screen readers and updates are announced. New helper `_plot_caption`. No-match state says "No samples match the current filters for <gene>."
+- `components/tpm_violin_plot_plotly.py`: `_stat_annotation` -> public `stat_summary`, shared by the plot title and the caption; now runs on raw TPM (same p-value, both tests are rank-based).
+- `assets/accessibility.js`: `dcc.Graph` accepts no aria-* props, so `#violin-plot` gets `role="img"` and an `aria-label` from JS; `#stat-test` (and its focusable descendants) get `aria-describedby="stat-test-help"`.
+- `assets/style.css`: `.plot-caption` style (#212529 on white).
+- `tests/test_charts.py`: 3 caption tests.
+- Verified: non-browser tests 69/69; black, isort clean; no new pylint/pyright findings on changed lines. Browser tests, pa11y, axe and MegaLinter still to run.
+- (Agent: Claude Opus 5.5)
+
+### Charts: higher-resolution PNG download
+- `assets/accessibility.js`: "Download plot as PNG" now exports at `width: 1000, height: 600, scale: 3` (3000x1800 px) instead of 1200x700 at scale 1, which looked soft once placed in documents. Plotly writes no DPI metadata; resolution comes from pixel count.
+- (Agent: Claude Opus 5.5)
+
+### Charts: automatic statistical test selection; test name in plot title
+- `pages/charts.py`: Replaced the "Statistical test" dropdown (None / Mann-Whitney / Kruskal-Wallis) with "Add statistics" (No / Yes, default No, not clearable) plus a short help line. The callback passes `show_stats=add_stats == "yes"`. Kept the `stat-test` / `stat-test-label` ids so the ARIA patches in `assets/accessibility.js` still apply.
+- `components/tpm_violin_plot_plotly.py`: `stat_test` parameter replaced by `show_stats: bool`. New `select_stat_test(n_groups)` picks the test from the number of groups plotted (2 -> Mann-Whitney U, 3+ -> Kruskal-Wallis, <2 -> none). Title now reads e.g. "Pkd2  (Mann-Whitney U, p=0.0122)"; one group shows "(statistics need 2 or more groups)"; if scipy cannot compute a p-value (e.g. all values identical, where Kruskal-Wallis raised ValueError and broke the plot) the title says "p-value not computable".
+- `tests/test_tpm_violin_plot_plotly.py`: New unit tests for test selection and title text (10 tests).
+- `content/about/user-guide.md`, `content/about/methodology.md`: Describe the Yes/No choice and automatic test selection.
+- Verified: non-browser tests 66/66 (browser tests and pa11y not run: no Chrome in the agent shell); black, isort, pylint, pyright clean on changed files; flake8 only E501 at its default 79 columns (lines up to 88, as elsewhere in the file). MegaLinter not run (no Docker).
+- (Agent: Claude Opus 5.5)
+
+### Footer: partner logos are now links
+- `components/footer.py`: Lasseigne Lab, PKD RRC and UAB logos each link to their site (`https://www.lasseigne.org/`, `https://www.pkd-rrc.org`, `https://www.uab.edu/`) via new `logo_link()`. Opens in a new tab with `rel="noopener noreferrer"`; link name comes from `aria-label` and the image alt is empty, so screen readers don't announce it twice.
+- `assets/style.css`: The link is now the flex item and carries the width cap (and the Lab logo's `translateY`), so the focus ring hugs the logo and the layout is unchanged.
+- (Agent: Claude Sonnet 5.5)
+
+---
+
+## 2026-11-20
+
+### About page: match the Home page AI chat
+- After merging `develop` (AI chat replaced the Home gene search), updated About copy that described the old search box.
+- `content/about/user-guide.md`: Step 1 is now "Ask a question or pick a gene" (chat usage, chart links, AI caveat, or pick a gene on Charts).
+- `content/about/overview.md`: "search for a gene" → "ask questions about the data in plain language".
+- `content/about/future-directions.md`: Removed the AI-assisted gene search bullet (now built).
+- `content/about/faq.md`: "Searches use" → "Gene names use".
+- `content/about/limitations.md`: New "AI chat answers can be wrong" limitation.
+- (Agent: Claude Opus 5.5)
+
+### About page: UAB/CHOP group name
+- `content/about/acknowledgments.md`: Use the group's own name, "UAB/CHOP PKD group", instead of expanding CHOP.
+- (Agent: Claude Opus 5.5)
+
+## 2026-11-19
+
+### Navbar: focus ring on the About menu button
+- `assets/style.css`: The About caret button had no visible keyboard focus indicator (Bootstrap `.btn` removes the outline and the toggle also removed its box-shadow). Restored the site focus ring (2px `--uab-green` outline) on `.about-menu-toggle:focus-visible`, and widened the gap between "About" and the caret (2px -> 6px) so the ring doesn't touch the text. About page audit: 42/42 focus stops show a visible indicator; skip link is the first Tab stop; `<html lang="en">`; no form fields or Dash callbacks on the page; axe 0 violations.
+- (Agent: Claude Opus 5.5)
+
+### Sticky navbar; About header matches Charts/Library
+- `assets/style.css`: `.site-nav` is `position: sticky; top: 0` on every page. `html { scroll-padding-top: calc(68px + 1rem) }` keeps in-page jumps and keyboard focus clear of it (WCAG 2.4.11); removed the per-heading `scroll-margin-top` it replaces. About sidebar sticks below the navbar. Skip link, when focused, is now fixed top-left above the navbar (it previously rendered just above the viewport and was never visible).
+- `assets/toc-scrollspy.js`: Active line measured from the bottom of the sticky navbar (+120px), so group jumps highlight the group's first section.
+- `components/page_header.py`: Optional `title_id` (H1 id) and `aside` (content beside the title at >=1200px, below it otherwise). Existing callers unchanged.
+- `pages/about.py`: Header now uses `create_page_header` (same style as Charts and Library) with the stat tiles as `aside`; H1 keeps `id="about-title"` for Back to top. Stat tiles restyled as white cards on the teal header.
+- `components/navbar.py`: Mobile hamburger `<summary>` gets `aria-label="Menu"` (axe `summary-name`, serious, from the develop navbar redesign).
+- Verified: all earlier About behaviors re-tested (Overview jumps 6/6, scroll-spy, pinned clicks 10/10, release-pin 7/7, split button 16/16); skip link visible on top at any scroll position (1288/320px); axe 0 violations at 1288px and 320px; pa11y 4/4; 19/19 tests; black, isort, flake8, pylint, ruff, mypy, pyright clean.
+- (Agent: Claude Opus 5.5)
+
+### About page: Overview jumps show the page header
+- `assets/anchor-scroll.js`: Jumps to the first group heading or its first section (`#about-group-overview`, `#overview`) scroll to the top of the page instead of aligning the heading to the viewport top, so the page header and stat tiles stay visible. Focus still moves to the target heading. Applies to the navbar menu, sidebar links, and direct links. Verified 6 scenarios (incl. other sections unchanged); 19/19 tests.
+- (Agent: Claude Opus 5.5)
+
+### Navbar: About as a split button
+- `components/navbar.py`: "About" is now a normal link to /about; the caret beside it is a separate button (`dbc.DropdownMenu`, hidden label "Show About sections", `align_end=True`) that opens the section menu. Replaced deprecated `toggleClassName` with `toggle_class_name`.
+- `assets/style.css`: Split-button layout; hovering either part (or the menu being open) underlines "About"; hover-to-open selector updated for the nested menu.
+- Verified: click About -> /about; hover opens menu (also after click use); caret click and keyboard (Tab to caret, Enter, arrows, Escape) work; menu entries jump to sections; mobile menu unchanged; axe 0 violations (menu open/closed); 19/19 tests; linters clean; pa11y 4/4.
+- (Agent: Claude Opus 5.5)
+
+### Home: fix "geneexpression" typo; modality-neutral wording
+- `pages/home.py`: Fixed the joined "geneexpression" heading, and replaced data-type-specific wording with modality-neutral wording (as on the About page, since future releases add other data types): heading "A simpler way to explore PKD datasets.", description "...makes public polycystic kidney disease (PKD) datasets easier to access and analyze.", Visualize card "Explore results with charts and tables".
+- (Agent: Claude Opus 5.5)
+
+### Merge develop (Library page, new navbar/footer) into feature/add-about-tab
+- `pages/home.py`: Took develop's version (Home no longer shows version/GitHub; moved to footer).
+- `components/navbar.py`: Took develop's navbar (brand, Library link, mobile hamburger) and re-added the About dropdown on desktop plus an "About" link in the mobile menu; restored the `dash_bootstrap_components` import the dropdown needs.
+- `components/footer.py`: Imports `VERSION`, `UPDATED`, `GITHUB_URL` from `config.py` instead of its own copies (which still said 0.1 / 2026-08-24).
+- `assets/style.css`: About toggle vertically centered to line up with the new nav links; hover-opened About menu right-aligned so it stays on screen now that About is the last nav item.
+- Verified on the merged tree: 19/19 tests; black, isort, flake8, pylint, ruff, mypy, pyright, bandit clean; pa11y 0 errors on /, /library, /charts, /about; axe 0 violations on /about (menu open); mobile menu has Home, Library, Charts, About with no horizontal overflow.
+- (Agent: Claude Opus 5.5)
+
+### About page: release sidebar highlight on other in-page jumps
+- `assets/toc-scrollspy.js`: A clicked sidebar item no longer stays highlighted after Back to top, a sidebar group link, the navbar About menu, or browser back/forward. Clicks on any other in-page link, and URL hash changes to a different section, hand highlighting back to the scroll position. Verified 7 scenarios in headless Chrome (incl. the earlier near-bottom pin); 19/19 tests; pa11y 3/3.
+- (Agent: Claude Opus 5.5)
+
+### Home page: "Search" feature becomes "AI Chat" (branch `feature/add-ai-chat-openai`)
+- `pages/home.py`: the first About feature card now reads "AI Chat" ("Ask questions about the data in plain language") with the `lucide:bot-message-square` icon, in place of "Search" ("Find genes, datasets, and studies", `lucide:search`), since the chat replaced the gene search box. (Agent: Claude Opus 5.5)
+
+### Home page: title and tagline make way for the chat (branch `feature/add-ai-chat-openai`)
+- `pages/home.py`: removed the visible "PKD RRC DataHub" title and the tagline above the chat. The H1 stays for screen readers and the heading order, with the existing `.visually-hidden` class; the navbar already shows the name. The `.hero` wrapper section is gone. (Agent: Claude Opus 5.5)
+- `assets/style.css`: removed the now-unused `.hero`, `.hero-title` and `.hero-tagline` rules. `.data-chat-log` max-height goes from a fixed 420px to `max(320px, calc(100vh - 270px))`, so the conversation fills the window under the navbar while the disclaimer, question field and status line stay on the same screen. `.hero-section .search-section` gets `position: relative; z-index: 1`: without the title section, the absolutely positioned dot pattern was drawn over the chat box and question field. (Agent: Claude Opus 5.5)
+- `tests/test_app.py`: the H1 tests check its text content and `visually-hidden` class, since it no longer has visible text. (Agent: Claude Opus 5.5)
+
+### Merge `develop` into `feature/add-ai-chat-openai`
+- Resolved conflicts from develop's new home page, library page, navbar and footer. `pages/home.py` takes develop's layout (two-colour title, "About the DataHub" with feature cards, `footer()`) with `data_chat.layout` in place of the gene search box. `components/landing_search.py` stays removed (develop had only restyled it), and so do its `TestGeneSearch` tests and the `.gene-search-input` CSS. `assets/style.css` takes develop's `.hero`/`.hero-section` and title styles, keeping this branch's compact hero padding (24px 16px 20px) and halving develop's new title size (5.5rem → 2.75rem). The chat styles follow develop's footer media query. The changelog keeps both sides. (Agent: Claude Opus 5.5)
+
+### Searching message moves into the conversation (branch `feature/add-ai-chat-openai`)
+- `components/data_chat.py`: "Searching the data, this can take a few seconds…" is no longer shown in the status line under the question field, where it was easy to miss. `render_log()` now also takes the pending store and, while a question is pending, adds a "Data assistant" entry with that message at the bottom of the log; the answer replaces it in the same redraw. `answer_pending`'s `running` now only disables New chat. The log's aria-live region announces the message. (Agent: Claude Opus 5.5)
+- `assets/data_chat_scroll.js`: the answer replacing the searching message leaves the message count unchanged, so the scroll now also starts when the searching message goes away. (Agent: Claude Opus 5.5)
+- `assets/style.css`: `.data-chat-searching`: italic text at full contrast with a small pulsing dot in front of it (decorative; the pulse is off under prefers-reduced-motion). (Agent: Claude Opus 5.5)
+- `tests/test_data_chat.py`: unit test for the searching entry and a browser test that it shows at the bottom of the log and is replaced by the answer. (Agent: Claude Opus 5.5)
+
+## 2026-11-18
+
+### About page: PI title and developer role
+- `content/about/contact.md`: Lasseigne listed as Associate Professor — Principal Investigator; Developer added to Crumley's roles.
+- (Agent: Claude Opus 5.5)
+
+### About page: future directions additions
+- `content/about/future-directions.md`: Added transfer learning (e.g. relating findings across species) and an "And more!" bullet.
+- (Agent: Claude Opus 5.5)
+
+### About page: team titles and roles
+- `content/about/contact.md`: Core team now listed as name, degree, job title — role(s): Soelter (Computational Biologist — Project Manager, Team Lead, and Developer), Crumley (Computational Scientist — Team Lead and Software Architect), Casper and Okunbor (Research Assistant — Developer, data pipeline / web application). Dropped "Undergraduate".
+- (Agent: Claude Opus 5.5)
+
+### About page: header layout and sample-count alignment
+- `pages/about.py`: Header card gets `about-header`; release date in the version tile kept on one line (`text-nowrap`).
+- `assets/style.css`: Header split layout at >=1200px (title/subtitle left, stat tiles right); below that the tiles sit in one row under the subtitle, sized by content, with smaller tiles under 576px (wraps 2 + 1 on phones). Datasets "Samples (n)" column centered instead of right-aligned.
+- Verified at 1288, 1000, 768, and 375px: no horizontal overflow; axe 0 violations at 1288px and 320px; 19/19 tests; linters clean.
+- (Agent: Claude Opus 5.5)
+
+### About page: visual polish, header stats, group headings
+- `pages/about.py`: Header stat tiles (datasets, samples, version/release date) via `_stat_tiles()` as a labelled list; group H2 headings now show the shared icons (`GROUP_ICONS`, from `components.navbar.ABOUT_MENU`); "Back to top" link at the end of each group card (targets the H1, now `id="about-title"`); Known limitations rendered as a callout (`CALLOUT_SLUGS`).
+- `config.py`: `DATASET_COUNT` (14) and `SAMPLE_COUNT` (249) for the header tiles; update per release alongside `VERSION` (also stated in `content/about/datasets.md`).
+- `assets/style.css`: Larger group headings with icon and divider; stat tiles; back-to-top link; amber callout; Datasets table with monospace accessions, right-aligned tabular sample counts, zebra rows; Glossary as a two-column term/definition grid (stacks below 576px).
+- `content/about/limitations.md`: Removed the blank line that split the list (extra gap above "Sex is rarely reported").
+- `tests/test_about.py`: Anchor test also accepts H1 ids (back-to-top target).
+- Verified: axe 0 violations at 1288px and 320px; no horizontal page scroll at 320px; back-to-top lands on and focuses the H1; 19/19 tests; black, isort, flake8, pylint, ruff, mypy, pyright, bandit clean.
+- (Agent: Claude Opus 5.5)
+
+### About page: scroll-spy keeps clicked section highlighted
+- `assets/toc-scrollspy.js`: A clicked sidebar link stays the active one until the user scrolls themselves (wheel, touch, or scroll keys). Fixes sections near the end of the page (e.g. Feedback and issues), which cannot scroll up to the active line and were highlighting a neighbouring section. Verified: all 10 tested links stay highlighted after the pointer leaves; wheel scrolling releases the pin; keyboard Enter works.
+- (Agent: Claude Opus 5.5)
+
+### About page: sidebar scroll-spy
+- `assets/toc-scrollspy.js` (new): Sets `aria-current="location"` on the sidebar link for the section currently in view (last H3 above 120px from the top; last section when scrolled to the bottom). Never moves focus, no live-region announcements, and only scrolls the sidebar (not the page) to keep the active link visible on short screens. rAF-throttled scroll/resize listeners plus a MutationObserver for Dash's async rendering; no-op on other pages.
+- `assets/style.css`: The current section keeps the hover look (light teal background + dark left bar) while it is in view; the left bar is the non-color cue (WCAG 1.4.1).
+- Verified in headless Chrome with Flatly loaded: correct section highlighted when scrolled to User guide / Research methodology / Funding, at the top and bottom of the page, and after clicking a sidebar link; focus unchanged by scrolling; no JS errors on /, /charts, /about; axe 0 violations.
+- (Agent: Claude Opus 5.5)
+
+### About page: sidebar restyle
+- `pages/about.py`: Sidebar group links now show the same Bootstrap icons as the navbar About dropdown (looked up from `components.navbar.ABOUT_MENU` by anchor id, so both stay in sync); group/item links get `about-toc-group` / `about-toc-item` classes.
+- `assets/style.css`: Replaced default list styling (bullets, underlines, large heading) with a small uppercase "On this page" label, icon + bold group links, and sub-items on a thin guide line with a teal hover bar. Keyboard focus ring unchanged. axe: 0 violations at 1288px and 320px.
+- (Agent: Claude Opus 5.5)
+
+### About page: team degree
+- `content/about/contact.md`: Added Anthony B. Crumley's degree (BS).
+- (Agent: Claude Opus 5.5)
+
+### Chat questions on light grey (branch `feature/add-ai-chat-openai`)
+- `assets/style.css`: `.data-chat-user` background changed from light green (`--teal-pale`, #E6F2F0) to light grey (#f0f0f0, already used elsewhere on the site). (Agent: Claude Opus 5.5)
+
+### Remove the Ask button; "New conversation" becomes "New chat" (branch `feature/add-ai-chat-openai`)
+- `components/data_chat.py`: Ask button removed. Enter now sends by setting a new `data-chat-send` store (a fresh timestamp) through `dash_clientside.set_props`, which starts `submit_question`. The Enter/Shift+Enter hint is now visible text under the field (`data-chat-hint`), since there is no button to show how to send. Button relabelled "New chat"; its status message is "Started a new chat."
+- `start_new_conversation` now also clears the pending question when one is set. In one of about 20 full test runs a queued question was sent but never answered, and I couldn't reproduce it to find the cause; a question stuck as pending would make every later question wait in the queue. New chat now always gets the chat going again. It is still disabled while an answer is running, and it only writes pending when something is pending, because any write starts `answer_pending`, whose `running` would blank the status message.
+- `assets/data_chat_input.js`: Enter calls `set_props` instead of clicking Ask. `assets/style.css`: Ask styles removed; hint style added.
+- `tests/test_data_chat.py`: Checks there is no Ask button and the hint is shown; New chat tests updated, including clearing a stuck pending question. (Agent: Claude Opus 5.5)
+
+### Question field grows as the user types (branch `feature/add-ai-chat-openai`)
+- `components/data_chat.py`: The question field is now a one-row `dcc.Textarea` instead of a single-line `dcc.Input`. A textarea has no `n_submit`, so `submit_question` is triggered by Ask's `n_clicks` only and Enter is handled in JS. A visually hidden hint (`data-chat-input-hint`) tells screen-reader users that Enter asks and Shift+Enter adds a line.
+- `assets/data_chat_input.js` (new): Grows the field with its text up to 200px, then it scrolls; shrinks it back once the server clears it after a question is sent (that change fires no input event, so it watches briefly after Ask). Enter clicks Ask; Shift+Enter adds a line; Enter during IME composition is left alone. Sets `aria-describedby` to the hint, which `dcc.Textarea` has no prop for. Listeners are on the document so they survive page navigation.
+- `assets/style.css`: Textarea styling (40px one-line height matching the buttons, no resize handle), focus outline moved to the textarea, buttons aligned to the field's bottom edge, and user messages keep their line breaks (`white-space: pre-wrap`).
+- `tests/test_data_chat.py`: Browser tests that Shift+Enter adds lines and grows the field, Enter asks the multi-line question (shown with its line breaks) and the field shrinks back, and the hint is linked; the New conversation test presses Enter on the button instead of clicking, because a click could land mid-scroll. (Agent: Claude Opus 5.5)
+
+### New conversation button (branch `feature/add-ai-chat-openai`)
+- `components/data_chat.py`: "New conversation" button (`data-chat-new`, `btn-outline-primary`) next to Ask, shown only when there is a conversation (`render_log` outputs its `hidden`). `start_new_conversation` clears the history (session storage, so it stays cleared after a reload) and the question queue, and announces "Started a new conversation." in the status line. The button is disabled while an answer runs (via `answer_pending`'s `running`), and the callback also ignores clicks while a question is pending, because the arriving answer is appended to the history read when it started and would bring the old conversation back. A clientside callback moves focus to the question field, since the button hides itself after clearing.
+- `assets/style.css`: Button sizing, `[hidden]` override for Bootstrap's `.btn` display, and on screens ≤640px the question field takes its own line with the buttons under it.
+- `tests/test_data_chat.py`: Unit tests for clearing and for ignoring a clear mid-answer; browser test that the button appears, clears the chat, returns focus to the field, and stays cleared after a reload. (Agent: Claude Opus 5.5)
+
+### Enter (or Ask) during an answer queues the question instead of ignoring it (branch `feature/add-ai-chat-openai`)
+- Enter already submitted a question, but while an answer was on its way it was silently ignored (the typed text stayed in the box). Real OpenAI answers take several seconds, so typing a follow-up and pressing Enter looked broken.
+- `components/data_chat.py`: `submit_question` now queues a question asked during an answer (new `data-chat-queue` store) and clears the box; an "Up next: …" line (`data-chat-queued`, `role="status"`) shows the queue. `ask_next_queued` sends the oldest queued question once the current answer has arrived. It is driven by a `dcc.Interval` that runs only while questions are queued: Dash won't start a callback again from changes its own run set off, so "answer arrived → ask next → answer it" can't be a plain callback chain (tried triggering on the pending store, the history store, and a separate request store; none started the second answer). The Ask button is no longer disabled during an answer, since a click now queues too. `answer_pending` catches any unexpected error and replies with an error message, so a question can never stay pending and block the queue.
+- `assets/style.css`: Style for the "Up next" line.
+- `tests/test_data_chat.py`: Unit tests for queuing, dequeuing, the queue line/timer and the error fallback; browser test that a question entered with Enter during a slow answer is answered next, in order. (Agent: Claude Opus 5.5)
+
+### Smaller hero title; AI disclaimer under the answers (branch `feature/add-ai-chat-openai`)
+- `assets/style.css`: Hero title halved from 6rem to 3rem. Log bottom margin 16px → 6px and disclaimer margin moved below it (0 0 16px) so the disclaimer sits tight under the answers.
+- `components/data_chat.py`: The disclaimer (now `id="data-chat-disclaimer"`) moved to directly under the conversation log and starts `hidden`; `render_log` also outputs its `hidden` prop, so it shows only once a question has been asked, together with the log.
+- `tests/test_data_chat.py`: `render_log` tests check the disclaimer's visibility; new test checks it follows the log and starts hidden. (Agent: Claude Opus 5.5)
+
+### Chat results above the question box; compact hero (branch `feature/add-ai-chat-openai`)
+- `components/data_chat.py`: The conversation log now comes first, with the question field, status line and disclaimer under it, as in a typical chat. The log is a fixed-height scroll box, so the field doesn't move down the page as the conversation grows.
+- `assets/style.css`: Hero padding reduced from 64px/48px to 24px/20px and the title's bottom margin from 0.75rem to 0.25rem, so the chat has more room on the first screen. The log's gap moved from above it to below it.
+- `assets/data_chat_scroll.js`: When a message is added, the page scroll now brings the log's top and the question field and status line under it into view (the log's top wins if both don't fit).
+- `tests/test_data_chat.py`: Tests for the log coming before the question field and for both staying on screen after an answer. (Agent: Claude Opus 5.5)
+
+### Chat log scrolls to the newest exchange (branch `feature/add-ai-chat-openai`)
+- `assets/data_chat_scroll.js` (new): A MutationObserver keeps the fixed-height chat log scrolled to the newest exchange: the newest question at the top of the box with its answer under it, or the start of the answer when the two don't fit together. When a message is added it also scrolls the page just enough to bring the log into view; restoring a saved conversation on load doesn't move the page. The scroll is re-applied for 1.5 s while the answer finishes drawing and stops as soon as the user scrolls, clicks or types. Smooth scrolling is skipped under `prefers-reduced-motion`; focus is never moved.
+- A first version used a Dash clientside callback that measured two animation frames after the log update. It didn't scroll in real use: the answer's Markdown (loaded on demand) is drawn later than that on a normal machine, so it measured the old content. Reproduced with Chrome CPU throttling; the observer approach scrolls once the answer is actually drawn.
+- `tests/test_data_chat.py`: Browser tests for a long answer (shown from its start), many short exchanges (newest question and answer in view), and a slow first answer with a Markdown table under 6× CPU throttling. (Agent: Claude Opus 5.5)
+
+### Gunicorn concurrency settings and a chat that survives page changes (branch `feature/add-ai-chat-openai`)
+- `gunicorn.conf.py` (new): 3 workers × 4 threads (`gthread`), 120 s timeout, `preload_app = False` so each worker opens its own DB connections; each overridable by env var (`WEB_CONCURRENCY`, `GUNICORN_THREADS`, `GUNICORN_TIMEOUT`). Gunicorn's default single sync worker would make every visitor wait while one chat answer runs. The bind address is left at gunicorn's default rather than opening `0.0.0.0`.
+- `components/data_chat.py`: `data-chat-history` store now uses `storage_type="session"`, so the conversation survives going to the charts page and back, or a reload, within the same tab. `data-chat-pending` stays in memory: restoring it after a reload mid-answer would block new questions.
+- `components/chat_assistant.py`: Moved a stray line-continuation backslash in the system prompt (from af171cc) to the end of its line; it was sent to the model as a literal `\ ` and failed flake8 (W605, E501). Prompt wording unchanged.
+- `app.py`: Added `server = app.server`. The documented production command `gunicorn app:server` failed before this because `app.py` had no `server` attribute.
+- `AGENTS.md`: documents the gunicorn settings. Tests: `tests/test_app.py` checks `server`; `tests/test_gunicorn_conf.py` (defaults, env overrides); `tests/test_data_chat.py` checks the store types and that a conversation survives a browser reload. (Agent: Claude Opus 5.5)
+
+### OpenAI version of the data chat (branch `feature/add-ai-chat-openai`, from `feature/add-ai-chat`)
+- `components/chat_assistant.py`: Rewritten on the OpenAI SDK (`openai==3.55.1`) with Chat Completions function calling. Default model `gpt-5.4-mini`, overridable with `OPENAI_MODEL`. The module runs the tool loop itself (max 8 tool rounds; the last request sets `tool_choice="none"` so the model must answer). Tools are JSON-schema definitions dispatched to `db/chat_tools.py` and `build_chart_link`; bad tool arguments are returned to the model as an error result instead of raised. Rejected keys show the not-configured message, rate limits/quota show "busy", network errors show "couldn't be reached", refusals and content filtering show a polite refusal.
+- Env var is now `OPENAI_API_KEY` (+ optional `OPENAI_MODEL`) in `.env.example` and `AGENTS.md`. `requirements.txt`: replaced `anthropic` with `openai`; removed `docstring_parser` and `opentelemetry-api` (only `anthropic` used them). Verified with a dry-run install into a clean venv.
+- `components/data_chat.py`: Disclaimer names OpenAI. `db/chat_tools.py`: docstring no longer names Claude.
+- `tests/test_chat_assistant.py`: Rewritten for a fake Chat Completions client: tool dispatch and result round trip, loop cap, bad arguments, refusal, empty reply, auth/rate-limit/connection errors, model override, field whitelist and tool/function parity. (Agent: Claude Opus 5.5)
+
+## 2026-11-17
+
+### About page: future directions finalized
+- `content/about/future-directions.md`: Replaced cross-dataset comparisons with multi-gene views within one dataset (planned first); added AI-assisted gene search (chatbot for the search bar); removed the last placeholder. The About page now has no placeholders.
+- `content/about/faq.md`: Removed "Cross-dataset comparison is planned" to stay consistent with Future directions.
+- (Agent: Claude Opus 5.5)
+
+### About page: Age column header wrapping
+- `content/about/datasets.md`: Non-breaking space (U+00A0) in "postnatal day" so the header wraps as "Age" / "(postnatal day)" instead of splitting the parenthetical.
+- (Agent: Claude Opus 5.5)
+
+### About page: grant number format, nf-core acknowledgment
+- `content/about/funding.md`: Grant cited by core project number U54DK126087 (NIH acknowledgment convention) instead of 2U54DK126087-06.
+- `content/about/acknowledgments.md`: Removed the nf-core sentence (cited elsewhere, e.g. How to cite and Methodology).
+- (Agent: Claude Opus 5.5)
+
+### About page: funding and acknowledgments
+- `content/about/funding.md`: NIDDK/NIH grant 2U54DK126087-06 (UAB Childhood Cystic Kidney Disease Core Center, PKD RRC); institute confirmed by the DK activity code and NIH RePORTER listings for U54DK126087. Additional-funding placeholder removed; NIH disclaimer kept.
+- `content/about/acknowledgments.md`: PKD RRC feedback/beta-testing acknowledgment adapted from the author's poster (duplicate "PKD RRC" mention merged; CHOP spelled out); UAB IT-Research Computing Cheaha statement from docs.rc.uab.edu/grants/publications (Globus statement omitted); nf-core and dataset depositors kept.
+- (Agent: Claude Opus 5.5)
+
+### About page: team, contact, data license
+- `content/about/contact.md`: Rewritten: single contact email (bnp0001@uab.edu, temporary until the DataHub-specific UAB address exists); core team (Lasseigne, Soelter, Crumley, Casper, Okunbor) with roles, no individual emails, "with support from the other members of the Lasseigne Lab" linking to the lab website.
+- `content/about/feedback.md`: Contact email set to bnp0001@uab.edu (same temporary address).
+- `content/about/license.md`: Processed data licensed CC BY 4.0 (Zenodo default, per author).
+- TODO when the DataHub email exists: replace bnp0001@uab.edu in `content/about/contact.md` and `content/about/feedback.md` (and decide whether `pages/home.py` should switch too).
+- (Agent: Claude Opus 5.5)
+
+### About page: how to cite
+- `content/about/how-to-cite.md`: Preprint expected in 2027; interim citation of the website with version (https://datahub.pkdrrc.lasseigne.org/) and author list (Soelter, Crumley, Casper, Okunbor, Lasseigne; Last, F.M. format), Zenodo DOI for processed data (v0.1.0), and existing dataset/nf-core citation guidance. BibTeX placeholder removed. No placeholders remain.
+- (Agent: Claude Opus 5.5)
+
+### About page: methodology dataset selection and QC
+- `content/about/methodology.md`: Dataset selection (NCBI GEO and PubMed search for mouse kidney bulk RNA-seq in PKD; all v0.1.0 runs Illumina, verified in curated metadata `platform` column) and QC (MultiQC metrics compiled per dataset; no QC-based exclusions; not yet in the app) filled per author. No placeholders remain in this section.
+- (Agent: Claude Opus 5.5)
+
+### About page: methodology filled from the pipeline repo
+- `content/about/methodology.md`: Processing pipeline and Metadata curation rewritten from `lasseignelab/rrc-datahub` (README, `.caprc`, `src/01_geo_download.sh`, `src/04_run_nfcore_rnaseq.sh`, `src/05_transform_metadata.R`, `src/functions/get_bioproject_metadata.R`): ENA FASTQ download with MD5 verification; nf-core/rnaseq v3.25.0, STAR + Salmon (`--aligner star_salmon`), GRCm39 primary assembly, GENCODE M37; Zenodo DOI for processed outputs; Entrez SRA + BioSample metadata and the harmonization rules. Dataset selection and QC placeholders remain (need author input).
+- (Agent: Claude Opus 5.5)
+
+### About page: repository links, licenses, limitations
+- Linked the pipeline (`lasseignelab/rrc-datahub`) and web app (`lasseignelab/rrc-datahub-web`) repos where relevant: `overview.md` ("pipeline"), `methodology.md` (processing pipeline), `license.md`, `feedback.md`. Code stays on GitHub, so removed the "Archived code (Zenodo)" line from `code-availability.md`.
+- `license.md`: Corrected licenses per repo: pipeline is MIT (`rrc-datahub/LICENSE`), web app is GPL-3.0. Previously stated GPL-3.0 for all source code.
+- `feedback.md`: Website problems → `rrc-datahub-web` issues; metadata errors/dataset requests → `rrc-datahub` issues.
+- `limitations.md`: "Bulk tissue only" corrected to "Bulk RNA-seq only" (v0.1.0 includes cell lines and organoids); added sex-reporting limitation (only PRJNA857739 of 14 reports sex). Placeholder removed.
+- (Agent: Claude Opus 5.5)
+
+### About page: FAQ downloads and gene annotation
+- `content/about/faq.md`: Gene search answer now names the GENCODE mouse annotation (release M37), matching the pipeline (`lasseignelab/rrc-datahub` README and `src/02_ref_genome_download.sh`), instead of Ensembl. Download answer points to the Zenodo archive of each release's processed data (v0.1.0: doi:10.5281/zenodo.24325117) and to per-plot CSV downloads.
+- `content/about/code-availability.md`: Split the Zenodo line into processed data (v0.1.0, doi:10.5281/zenodo.24325117) and archived code (link pending).
+- (Agent: Claude Opus 5.5)
+
+### About page: user guide checked against release-0.1 Charts
+- `content/about/user-guide.md`: Button name corrected to **Search Datahub** (matches `components/landing_search.py`); added Age range instructions (min/max + unit: days, weeks, months, years) reflecting the release-0.1 age filter; Q1/Q3 spelled out; removed screenshot placeholder (text-only for now).
+- `content/about/release-history.md`: fixed a remaining two-part version ("v0.1." at sentence end → v0.1.0).
+- (Agent: Claude Opus 5.5)
+
+### About page: release date and future directions
+- `config.py`: `UPDATED` set to `2026-11-17`, the v0.1.0 release date (release-0.1 merged to main/develop today).
+- `content/about/release-history.md`: v0.1.0 dated 2026-11-17.
+- `content/about/future-directions.md`: v0.2.0 human bulk RNA-seq marked as in code review; added single-cell datasets (human and mouse) being processed for ingestion; QC abbreviation introduced.
+- (Agent: Claude Opus 5.5)
+
+### About page: sticky sidebar layout
+- `pages/about.py`: "On this page" moved into a left sidebar (`dbc.Col(lg=3)`) beside the content (`lg=9`); stacks into one column below 992px.
+- `assets/style.css`: Sidebar is `position: sticky` on ≥992px. Removed the 80ch cap on `.about-markdown` (content column now ~110 characters wide). `.about-markdown` gets `overflow-x: auto` so wide tables scroll inside the card on narrow screens / 400% zoom instead of overflowing (WCAG 1.4.10). Table of contents is single-column.
+- Verified with axe-core (WCAG 2.0/2.1/2.2 A+AA + best practice) with Flatly loaded: 0 violations on /about at 1288px and 320px, and with the About dropdown open; keyboard order skip link → nav → sidebar → content; no horizontal page scroll at 320px.
+- Found, not fixed (pre-existing, Charts page): axe `button-name` (critical) on 8 dropdown filters (`#scientific-name-select`, `#sex-select`, `#underlying-variant-select`, `#sample-type-select`, `#group-select`, `#plot-sample-type-select`, `#plot-sex-select`, `#plot-age-select`).
+- (Agent: Claude Opus 5.5)
+
+### About page: dataset publications
+- `content/about/datasets.md`: Filled the publication column (author, year) for all 14 BioProjects from the pipeline repo's dataset table; column renamed "Original publication" to match that table. No DOIs/links yet.
+- (Agent: Claude Opus 5.5)
+
+### About page: centered table headers
+- `assets/style.css`: `.about-markdown th` now `text-align: center; vertical-align: middle` (body cells stay left-aligned).
+- (Agent: Claude Opus 5.5)
+
+### About page: Datasets table filled from curated metadata
+- `content/about/datasets.md`: Filled Underlying variant, Sample type, Age (postnatal day), and Samples (n) for all 14 BioProjects from `staging/transformed-metadata/*_transformed.tsv`, counting each run once (same de-duplication as `etl/load.py`, so PRJNA805541 super-series rows map to PRJNA805542/PRJNA805547). Total 249 samples, added to the intro. Tissue and Treatment columns omitted (tissue is uniformly kidney or not provided; Treatment dropped to reduce wrapping). Added a note that wild-type controls are not listed and that "Not provided" means not reported in the source record. Source publication remains a placeholder.
+- (Agent: Claude Opus 5.5)
+
+### Version format MAJOR.MINOR.PATCH; About overview rewrite
+- `config.py`: `VERSION` is now `"0.1.0"`; comment documents the MAJOR.MINOR.PATCH format. Home and About pick this up automatically.
+- `content/about/*.md`: All version references now use three parts (v0.1.0, v0.2.0). Release-history intro replaced with a one-line statement of the format.
+- `content/about/overview.md`: RRC and PKD abbreviations now introduced in the first sentence; added "no account or login required"; added a mission paragraph adapted from the grant; UAB abbreviation introduced.
+- Abbreviations introduced at first appearance in page order: TPM in `release-history.md`, GEO in `limitations.md`.
+- (Agent: Claude Opus 5.5)
+
+### About page: modality-neutral wording
+- `content/about/{overview,datasets,faq,limitations,methodology}.md`: General descriptions of the DataHub no longer say "gene expression"/"expression data", since future releases add other data modalities; text now says "datasets"/"results". Wording specific to the current v0.1 bulk RNA-seq data (TPM, violin plots, release notes) is unchanged. Methodology now opens by stating it describes v0.1 and that methods for new data types will be added per release.
+- (Agent: Claude Opus 5.5)
+
+### Fix unresolvable pins in requirements.txt (branch `feature/add-ai-chat`)
+- `requirements.txt`: Bumped `typing_extensions` 4.15.0 → 4.16.0 (required by the pinned `anyio` and `pydantic`) and `idna` 3.11 → 3.20 (required by `httpx2`). The packages added for the chat made `pip install -r requirements.txt` fail with ResolutionImpossible; it went unnoticed locally because the venv already had newer versions. Verified with a dry-run install into a clean venv. (Agent: Claude Opus 5.5)
+
+### Chat links open the charts page filtered to the answer's datasets (branch `feature/add-ai-chat`)
+- `components/chat_assistant.py`: New `chart_link` tool (backed by `build_chart_link`) that builds the URL-encoded `/charts` link: `gene`, `datasets` (comma-separated, answer order), and repeatable `scientific_name`, `sex`, `underlying_variant`, `sample_type` plus `min_age_days`/`max_age_days`. The system prompt now requires every charts link to come from this tool, so the model never hand-writes URLs.
+- `pages/charts.py`: New `apply_url_filters` callback reads those parameters on load and sets the matching dataset filters (case-insensitive match against dropdown options; unmatched values leave the filter at its default; a named filter unticks its "not provided" box). A new `url-datasets` store limits the Found Dataset(s) table to the answer's datasets, and the first one the answer named is selected. A notice with a "Show all datasets" button clears the limit. Helpers `_parse_url_filters`, `_match_options`, `_limit_rows`, `_choose_selected`.
+- Tests: `tests/test_charts.py` (new; URL round-trip, matching, limiting, selection, filter callback) and link-encoding tests in `tests/test_chat_assistant.py`. Verified live: chat answers produce links that open with the expected filters and datasets. (Agent: Claude Opus 5.5)
+
+### Move the chat conversation below the question box (branch `feature/add-ai-chat`)
+- `components/data_chat.py`: The conversation log now comes after the input, status line and disclaimer, so the question box stays in place as the conversation grows. `assets/style.css`: `.data-chat-log` margin moved from bottom to top to match. (Agent: Claude Opus 5.5)
+
+### Replace home-page gene search with an AI data chat (branch `feature/add-ai-chat`)
+- `components/data_chat.py` (new): Chat box that replaces the gene search on the home page. A question is appended to a `dcc.Store` history immediately (so it shows at once), then a second callback asks the assistant and appends the reply. While waiting, the Ask button is disabled and a `role="status"` message announces progress; the conversation container is `role="log"` with `aria-live="polite"`. Replies render with `dcc.Markdown` (no raw HTML). Enter while an answer is pending is ignored so turns cannot interleave.
+- `components/chat_assistant.py` (new): Answers questions with Claude (`claude-opus-5-5`, effort `medium`) through the Anthropic SDK's beta tool runner, capped at 8 tool round-trips and the last 20 history messages. History between turns is text-only, which is always valid under the API's thinking-block history check. Uses top-level prompt caching for the stable system prompt and tools, and server-side refusal fallbacks (`fallbacks="default"`, beta `server-side-fallback-2026-07-01`). Missing credentials, auth, rate-limit, API and connection errors become short user-facing messages instead of exceptions. One `# pyright: ignore[reportCallIssue]` on the `tool_runner` call: the MegaLinter image bundles anthropic 0.84, which predates `fallbacks`; against the pinned SDK the call type-checks cleanly.
+- `db/chat_tools.py` (new): Read-only query functions the assistant calls as tools — `list_field_values`, `find_datasets` (field filters + age-in-days overlap), `describe_dataset`, and `gene_expression_summary` (n/mean/median/min/max TPM per dataset and group, gene names resolved with `db.gene_search.resolve_gene`). Filter and group-by fields are whitelisted in `SAMPLE_FIELDS`; results are capped at 200 rows.
+- Removed `components/landing_search.py` and its tests in `tests/test_app.py`; removed the now-unused `.search-input-wrapper`, `.search-icon`, `.gene-search-input` CSS. `db/gene_search.py` is kept (used by the chat's gene tool).
+- `pages/home.py`: Renders `data_chat.layout` in place of the search box. `assets/style.css`: chat styles using existing color tokens; the inner `.dash-input-element` is styled because Dash 4 wraps `dcc.Input` in a container div.
+- `requirements.txt`: Added `anthropic==2.9.0` and its pinned dependencies. `.env.example` and `AGENTS.md`: documented `ANTHROPIC_API_KEY`; added the new files to the project layout.
+- Tests: `tests/test_chat_tools.py`, `tests/test_chat_assistant.py` (Anthropic client mocked), `tests/test_data_chat.py` (callbacks, ARIA roles, label association, and a `dash_duo` check that the chat renders on the home page). No test needs a database or API key. (Agent: Claude Opus 5.5)
+
+## 2026-11-16
+
+### Fix About dropdown: section jumps, hover position, icon spacing
+- `assets/anchor-scroll.js`: Jumps landed ~3000px off because `dcc.Markdown` renders asynchronously after the headings exist, pushing sections down after the scroll. The script now re-aligns the target on every DOM mutation / body resize until the layout is stable for 1.5 s (max 8 s), focuses the heading once, and stops immediately on user wheel/touch/key/mouse input. Also handles direct loads of `/about#...`.
+- `assets/style.css`: Hover-opened menu now overrides the inline Popper position left behind after a click-open (`inset`/`transform` with `!important`, only for `:not(.show)`), so it no longer opens offset and closes before the pointer reaches it. Icon spacing uses `margin-left: auto` + `padding-left` instead of flex `gap` for consistent rendering across browsers.
+- Verified with Flatly + Bootstrap Icons loaded and Markdown JS delayed 1.2 s: click from `/charts`, click on `/about`, hover-after-click, direct hash load, and user-scroll-not-hijacked all pass; pa11y 0 errors.
+- (Agent: Claude Opus 5.5)
+
+### About dropdown menu in navbar
+- `components/navbar.py`: Replaced the plain "About" link with a `dbc.DropdownMenu` listing the four About sections (Overview; Using the DataHub; Methods and reuse; People and support), each linking to `/about#<group id>` with a Bootstrap icon (`aria-hidden`). Entries live in `ABOUT_MENU`; ids must match `pages/about.py` `_group_id`.
+- `assets/anchor-scroll.js` (new): Scrolls to and focuses the element named in the URL hash once Dash renders it (browser anchor-jumping fails because pages render after navigation). Re-runs on `hashchange`, `popstate`, and Dash's `_dashprivate_pushstate`.
+- `assets/style.css`: Dropdown styles matching `.nav-link`; opens on hover for mouse users via `@media (hover: hover)`, while click, keyboard (Enter + arrow keys), and touch use Bootstrap's toggle. Added `scroll-margin-top` to About H2 headings.
+- `tests/test_about.py`: Navbar test now also checks dropdown items; new test asserts `ABOUT_MENU` anchors equal the About page group ids.
+- Verified in headless Chrome: hover opens menu; selecting an entry from `/charts` lands on and focuses the section; keyboard navigation works. pa11y WCAG2AA: 0 errors on `/`, `/charts`, `/about`, and `/charts` with the menu open.
+- (Agent: Claude Opus 5.5)
+
+### Add About page
+- `pages/about.py` (new): Registers `/about` ("About"). Renders one H1, an "On this page" in-page navigation, and four H2 group cards (Overview; Using the DataHub; Methods and reuse; People and support), each holding H3 subsections. Section order and titles come from the `SECTIONS` list; each slug is both the anchor id and the name of its markdown file. The Version and release history subsection also shows the live `VERSION`/`UPDATED` from `config.py`. No database access, so the page renders in CI without PostgreSQL.
+- `content/about/*.md` (new, 15 files): Page copy kept outside Python so it can be edited without touching layout code. Bodies start at `####` because the page supplies H1–H3. Unknown details are marked `\[PLACEHOLDER: ...\]` (brackets escaped so Markdown does not render them as links); `grep -rn PLACEHOLDER content/about` lists what is left to fill in.
+- `config.py` (new): Moved `VERSION`, `UPDATED`, and `GITHUB_URL` out of `pages/home.py` so Home and About show the same version from one place. `pages/home.py` now imports them; no other change to Home.
+- `components/navbar.py`: Added an "About" link after "Charts".
+- `assets/style.css`: Added an "About page" block (table of contents, group/item headings, markdown tables, version line).
+- `.pa11yci`: Added `http://localhost:8050/about`.
+- `tests/test_about.py` (new): Checks single H1, a non-empty markdown file per section, no markdown heading above level 4, every table-of-contents link targets an existing id, one Markdown block per section, navbar link, and a `dash_duo` render test.
+- `AGENTS.md`: Documented `config.py` contents and the `content/about/` folder in Project layout.
+- (Agent: Claude Opus 5.5)
+
 ## 2026-11-11
+
+### Document Render database update procedure
+- `AGENTS.md`: Added an "Updating the Render database" section (and table-of-contents entry) after "ETL load script", describing how to export `RENDER_DATABASE_URL` from the Render dashboard (never committed, since it contains secrets), dump the local database with `etl/db_dump.sh`, and restore it to Render with `etl/db_upload.sh`. The dump command passes `PGPASSWORD` as a command prefix so it is exported to `pg_dump`. (Agent: Claude Opus 5.5)
 
 ### Clear outstanding black/isort MegaLinter findings
 - Applied black to `components/section_header.py`, `db/gene_search.py`, `pages/charts.py`, and `tests/test_app.py`, and isort (MegaLinter's `--profile black` args) to `tests/test_app.py`. In `pages/charts.py`, wrapped the "Edit Plot Parameters" tooltip string in parentheses so the implicit concatenation reads cleanly. Formatting only; no behavior change. MegaLinter now reports zero errors for every Python linter, including the non-blocking black and isort. (Agent: Claude Opus 5.5)

@@ -9,6 +9,7 @@
 - [Environment setup](#environment-setup)
 - [Database](#database)
 - [ETL load script](#etl-load-script)
+- [Updating the Render database](#updating-the-render-database)
 - [Testing](#testing)
 - [Running the app](#running-the-app)
 - [Linting (MegaLinter)](#linting-megalinter)
@@ -47,12 +48,17 @@ Dash + Plotly web application for the RRC DataHub. Built in Python, served via F
 
 ```
 app.py              # Dash app entry point
-config.py           # App configuration (env vars, constants)
+gunicorn.conf.py    # Production server settings (workers, threads, timeout)
+config.py           # Shared constants (VERSION, UPDATED, GITHUB_URL); bump on release
 pages/              # Multi-page Dash pages (one file per page)
-components/         # Reusable layout components (charts, filters, navbar)
+content/
+  about/            # Markdown copy for the About page (one file per section; start at ####)
+  downloads/        # Markdown copy for the Downloads page (the dataset table)
+components/         # Reusable layout components (charts, filters, navbar, data chat)
 db/
   connection.py     # PostgreSQL connection setup (psycopg2 + python-dotenv)
   queries.py        # SQL query functions
+  chat_tools.py     # Read-only queries the data chat assistant calls as tools
 assets/
   style.css         # Global CSS
 etl/
@@ -103,13 +109,15 @@ cp .env.example .env
 | `DB_NAME` | Database name |
 | `DB_USER` | Database user |
 | `DB_PASSWORD` | Database password |
+| `OPENAI_API_KEY` | OpenAI API key for the home-page data chat (`components/chat_assistant.py`), from https://platform.openai.com/api-keys. Without it the chat replies that it isn't configured. |
+| `OPENAI_MODEL` | Optional model for the data chat (default `gpt-5.4-mini`). |
 | `GITHUB_TOKEN` | Personal access token with `repo` read scope for `lasseignelab/rrc-datahub` |
 | `CHEAHA_HOST` | UAB Cheaha SSH hostname (e.g. `cheaha.rc.uab.edu`) |
 | `CHEAHA_USER` | Your Cheaha username |
 | `CHEAHA_BASE_PATH` | Remote base path containing `PRJNA*` directories on Cheaha |
 | `STAGING_DIR` | Local directory for ETL-downloaded files (default `staging/`) |
 
-Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step.
+Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step. `OPENAI_API_KEY` is required only for the home-page data chat.
 
 ## Database
 
@@ -225,6 +233,34 @@ source venv/bin/activate
 python -m etl.load
 ```
 
+## Updating the Render database
+
+After loading data into your local database, copy it to the Render-hosted PostgreSQL database used by the deployed app. Both scripts must be run from the project root, and `pg_dump`/`pg_restore` must be on your `PATH` (installed with PostgreSQL).
+
+**1. Export the Render database URL.** Copy the **External Database URL** from the Render dashboard (the database's *Connections* section) and export it in your shell:
+
+```bash
+export RENDER_DATABASE_URL='postgresql://render_user:PASSWORD@HOST/render_database'
+```
+
+Replace everything inside the single quotes with the actual URL from the dashboard. The URL contains the database password, so **never commit it** or paste it into this file, `.env.example`, or any other tracked file.
+
+**2. Dump the local database.** Load the `DB_*` variables from `.env` and run the dump script in a subshell, so the variables don't leak into your interactive shell:
+
+```bash
+(set -a; source .env; set +a; PGPASSWORD="$DB_PASSWORD" etl/db_dump.sh)
+```
+
+This writes `local_database.dump` (custom format, without owner or ACL info) to the project root. The file is gitignored.
+
+**3. Upload the dump to Render.** Once the dump finishes, restore it into the Render database:
+
+```bash
+etl/db_upload.sh
+```
+
+This runs `pg_restore --clean --if-exists` against `$RENDER_DATABASE_URL`, which **drops and recreates** the existing objects in the Render database, replacing its contents with your local data.
+
 ## Testing
 
 Tests live in `tests/` and run with pytest. CI runs them on every push via `.github/workflows/tests.yml`.
@@ -261,7 +297,7 @@ An HTML report is generated at `test-reports/report.html` after each run (gitign
 - Use `dash_duo` fixtures for anything that requires a browser. Use plain pytest for pure Python logic.
 - Each `dash_duo` test calls `dash_duo.start_server(app)` as its first line.
 - Use `dash_duo.wait_for_element()` and `dash_duo.wait_for_text_to_equal()` — never `time.sleep()`.
-- Test file names mirror the module they test: `components/charts.py` → `tests/test_charts.py`.
+- Test file names mirror the module they test: `pages/analysis.py` → `tests/test_analysis.py`.
 
 ## Running the app
 
@@ -277,6 +313,8 @@ For production:
 ```bash
 gunicorn app:server
 ```
+
+Gunicorn reads its settings from [gunicorn.conf.py](gunicorn.conf.py) automatically: 3 worker processes with 4 threads each (`gthread`) and a 120-second timeout, so a slow data-chat answer doesn't block other visitors. Override with `WEB_CONCURRENCY`, `GUNICORN_THREADS` and `GUNICORN_TIMEOUT`. The listen address is gunicorn's default (`127.0.0.1:8000`, or `0.0.0.0:$PORT` when `PORT` is set); pass `-b` to change it.
 
 ## Linting (MegaLinter)
 

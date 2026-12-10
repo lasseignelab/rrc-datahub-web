@@ -1,7 +1,9 @@
 import dash
 from dash import html
 
-from components import landing_search
+from components import data_chat
+from components.feature_card import feature_card
+from components.footer import footer
 
 dash.register_page(__name__, path="/", name="Home")
 
@@ -19,120 +21,89 @@ def logo(src, alt, extra_class=""):
 
 
 layout = html.Div(
-    className="narrow-margins home-page",
+    className="home-page",
     children=[
         # ---- Hero ----
         html.Section(
             [
-                html.Section(
-                    className="hero",
-                    children=[
-                        html.Div(className="hero-motif", **{"aria-hidden": "true"}),
-                        html.H1("PKD RRC DataHub", className="hero-title"),
-                        html.P(
-                            "A shared home for polycystic kidney disease "
-                            "transcriptomic data.",
-                            className="hero-tagline",
-                        ),
-                    ],
-                ),
-                # ---- Gene search ----
+                html.Div(className="hero-motif", **{"aria-hidden": "true"}),
+                # The page's one H1, for screen readers and the heading
+                # order; hidden from view so the chat gets the space (the
+                # navbar already shows the name).
+                html.H1("PKD RRC DataHub", className="visually-hidden"),
+                # ---- Data chat (replaces the gene search box) ----
                 html.Section(
                     className="search-section",
-                    children=[landing_search.layout],
+                    children=[data_chat.layout],
                 ),
             ],
             className="section-card-full-width hero-section",
         ),
+        # ---- About ----
         html.Section(
-            [
-                # ---- About (placeholder copy) ----
-                html.Section(
-                    className="about-section",
-                    children=[
-                        html.H2("Platform Overview"),
-                        html.P(
-                            "The PKD RRC DataHub is a free, web-based platform that "
-                            "streamlines access to public polycystic kidney disease "
-                            "(PKD) gene expression data. Every dataset is processed "
-                            "through a standardized pipeline, and a point-and-click "
-                            "interface lets users search and filter by study "
-                            "characteristics and quality metrics without coding or "
-                            "bioinformatics expertise. By eliminating the burden of "
-                            "locating, processing, and vetting data, the DataHub "
-                            "accelerates hypothesis generation for PKD scientists.",
-                            className="about-text",
-                        ),
-                    ],
-                ),
-            ],
             className="about-card",
-        ),
-        # ---- Partners & funding ----
-        html.Section(
-            className="section-card-full-width funding-section",
             children=[
-                html.H2("Partners & Funding"),
                 html.Div(
-                    className="funding-logos",
+                    className="about-content",
                     children=[
-                        logo(
-                            "logos/lasseigne_lab_logo.png",
-                            "Lasseigne Lab logo",
-                            "logo-lab",
+                        html.Section(
+                            className="about-section",
+                            children=[
+                                html.H2("About the DataHub"),
+                                html.H3(
+                                    "A simpler way to explore PKD datasets.",
+                                    className="about-title",
+                                ),
+                                html.P(
+                                    "The PKD RRC DataHub is a free, "
+                                    "web-based platform "
+                                    "that makes public polycystic "
+                                    "kidney disease (PKD) "
+                                    "datasets easier to "
+                                    "access and analyze. "
+                                    "The DataHub's standardized data "
+                                    "processing pipeline "
+                                    "and user-friendly tools help "
+                                    "researchers find and "
+                                    "evaluate datasets without "
+                                    "requiring programming "
+                                    "skills or specialized bioinformatics"
+                                    " knowledge.",
+                                    className="about-text",
+                                ),
+                            ],
                         ),
-                        logo(
-                            "logos/uab_logo.png",
-                            "University of Alabama at Birmingham logo",
-                        ),
-                        logo(
-                            "logos/rrc_logo.png",
-                            "PKD Research Resource Consortium logo",
+                        html.Div(className="about-divider"),
+                        html.Div(
+                            className="about-features",
+                            children=[
+                                feature_card(
+                                    "AI Chat",
+                                    "Ask questions about the data in plain language",
+                                    "lucide:bot-message-square",
+                                ),
+                                feature_card(
+                                    "Filter",
+                                    "Narrow results by study characteristics",
+                                    "lucide:filter",
+                                ),
+                                feature_card(
+                                    "Visualize",
+                                    "Explore results with charts and tables",
+                                    "lucide:chart-no-axes-column-increasing",
+                                ),
+                                feature_card(
+                                    "Export",
+                                    "Download results for further analysis",
+                                    "lucide:download",
+                                ),
+                            ],
                         ),
                     ],
                 ),
             ],
         ),
-        # ---- Single contact/version panel ----
-        html.Section(
-            className="info-panel",
-            children=[
-                html.Div(
-                    className="info-col contact-col",
-                    children=[
-                        html.P(
-                            "Brittany Lasseigne, PhD",
-                            className="contact-name",
-                        ),
-                        html.P(
-                            html.A(
-                                "bnp0001@uab.edu",
-                                href="mailto:bnp0001@uab.edu",
-                            )
-                        ),
-                        html.P(
-                            html.A(
-                                "View on GitHub",
-                                href=GITHUB_URL,
-                                target="_blank",
-                            )
-                        ),
-                    ],
-                ),
-                html.Div(
-                    className="info-col meta-col",
-                    children=[
-                        html.P(
-                            ["Version ", html.Span(VERSION, className="mono")],
-                            className="meta-line",
-                        ),
-                        html.P(
-                            ["Updated ", html.Span(UPDATED, className="mono")],
-                            className="meta-line",
-                        ),
-                    ],
-                ),
-            ],
-        ),
+        # ---- Reusable footer ----
+        footer(),
     ],
 )
