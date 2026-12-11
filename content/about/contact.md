@@ -1,5 +1,5 @@
 For questions about the DataHub, email
-[bnp0001@uab.edu](mailto:bnp0001@uab.edu).
+[pkddatahub@uab.edu](mailto:pkddatahub@uab.edu).
 
 #### Core team
 
