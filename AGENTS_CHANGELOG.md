@@ -10,7 +10,7 @@ A log of changes made by AI agents in this project, newest first.
 - `config.py`: `UPDATED` set to `2026-12-10`, the v0.2.0 release date (feeds the footer, About header and version tile).
 - `content/about/release-history.md`: v0.2.0 dated 2026-12-10.
 - `components/footer.py`, `content/about/contact.md`, `content/about/feedback.md`: contact email changed from the temporary bnp0001@uab.edu to the DataHub address pkddatahub@uab.edu. Closes the 2026-11 TODO to replace the temporary address.
-- `content/about/code-availability.md`, `faq.md`, `how-to-cite.md`, `methodology.md`: "[Zenodo DOI pending]" replaced with the v0.2.0 processed-data DOI [doi:10.5281/zenodo.25070512](https://doi.org/10.5281/zenodo.25070512).
+- `content/about/code-availability.md`, `faq.md`, `how-to-cite.md`, `methodology.md`: "[Zenodo DOI pending]" replaced with the v0.2.0 processed-data DOI [doi:10.5281/zenodo.25104712](https://doi.org/10.5281/zenodo.25104712).
 - (Agent: Claude Opus 5.5)
 
 ## 2026-12-08
