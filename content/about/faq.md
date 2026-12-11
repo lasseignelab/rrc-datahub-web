@@ -11,7 +11,7 @@ measured in the selected dataset are listed.
 
 **Can I download the full processed datasets?**
 Yes. The processed data for each release are archived on Zenodo
-(v0.2.0: [Zenodo DOI pending]; v0.1.0: [doi:10.5281/zenodo.24325117](https://doi.org/10.5281/zenodo.24325117); see also Code and data availability).
+(v0.2.0: [doi:10.5281/zenodo.25104712](https://doi.org/10.5281/zenodo.25104712); v0.1.0: [doi:10.5281/zenodo.24325117](https://doi.org/10.5281/zenodo.24325117); see also Code and data availability).
 You can also download the data behind any plot as CSV from the Analysis page.
 
 #### Glossary
