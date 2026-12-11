@@ -6,6 +6,10 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-11
 
+### Release and hotfix branches merge back into develop by PR (branch `hotfix/speed-up-gene-search`)
+- `AGENTS.md` Git conventions: `release/*` and `hotfix/*` now merge back into `develop` through a second pull request (one reviewer) instead of `git merge` from the terminal, because `develop`'s ruleset requires one approval. Added how to handle conflicts on that PR, and updated the branch table and the Pull requests reviewer counts to match.
+- (Agent: Claude Opus 5.5)
+
 ### Hotfix branches documented (branch `hotfix/speed-up-gene-search`)
 - `AGENTS.md` Git conventions: added Gitflow `hotfix/*` branches (branch from `main`, merge to `main` via PR with two reviewers, then back into `develop` via the terminal, or into an open `release/*` branch instead), the naming rule and example, and a note to run migrations after deploying. Pull requests section: hotfix PRs need two reviewers.
 - The gene-search speed-up below moved from uncommitted changes on `release/v0.2.0` (already merged to `main`) to this hotfix branch from `main`.
