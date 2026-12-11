@@ -1005,3 +1005,10 @@ def test_resolve_gene_names_prefers_the_exact_spelling(monkeypatch):
     assert analysis._resolve_gene_names(["PKD1"]) == ["PKD1"]
     assert analysis._resolve_gene_names(["Pkd1"]) == ["Pkd1"]
     assert len(analysis._resolve_gene_names(["pkd1"])) == 1
+
+
+def test_like_prefix_escapes_wildcards():
+    """Typed % and _ match literally; the pattern only adds a trailing %."""
+    assert analysis._like_prefix("pkd") == "pkd%"
+    assert analysis._like_prefix("a_b%c") == "a\\_b\\%c%"
+    assert analysis._like_prefix("x\\y") == "x\\\\y%"
