@@ -6,6 +6,10 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-11
 
+### Merge `main` (v0.2.0 release metadata hotfix) into `hotfix/speed-up-gene-search`
+- Conflict in this changelog only: both sides kept, with main's 2026-12-10 entry placed between this branch's 2026-12-11 and 2026-12-09 entries.
+- (Agent: Claude Opus 5.5)
+
 ### Release and hotfix branches merge back into develop by PR (branch `hotfix/speed-up-gene-search`)
 - `AGENTS.md` Git conventions: `release/*` and `hotfix/*` now merge back into `develop` through a second pull request (one reviewer) instead of `git merge` from the terminal, because `develop`'s ruleset requires one approval. Added how to handle conflicts on that PR, and updated the branch table and the Pull requests reviewer counts to match.
 - (Agent: Claude Opus 5.5)
@@ -13,6 +17,17 @@ A log of changes made by AI agents in this project, newest first.
 ### Hotfix branches documented (branch `hotfix/speed-up-gene-search`)
 - `AGENTS.md` Git conventions: added Gitflow `hotfix/*` branches (branch from `main`, merge to `main` via PR with two reviewers, then back into `develop` via the terminal, or into an open `release/*` branch instead), the naming rule and example, and a note to run migrations after deploying. Pull requests section: hotfix PRs need two reviewers.
 - The gene-search speed-up below moved from uncommitted changes on `release/v0.2.0` (already merged to `main`) to this hotfix branch from `main`.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-10
+
+### v0.2.0 release patch: release date, contact email, Zenodo DOI (branch `hotfix/v0.2.0-release-metadata`, from `main`)
+- `config.py`: `UPDATED` set to `2026-12-10`, the v0.2.0 release date (feeds the footer, About header and version tile).
+- `content/about/release-history.md`: v0.2.0 dated 2026-12-10.
+- `components/footer.py`, `content/about/contact.md`, `content/about/feedback.md`: contact email changed from the temporary bnp0001@uab.edu to the DataHub address pkddatahub@uab.edu. Closes the 2026-11 TODO to replace the temporary address.
+- `content/about/code-availability.md`, `faq.md`, `how-to-cite.md`, `methodology.md`: "[Zenodo DOI pending]" replaced with the v0.2.0 processed-data DOI [doi:10.5281/zenodo.25104712](https://doi.org/10.5281/zenodo.25104712).
 - (Agent: Claude Opus 5.5)
 
 ---

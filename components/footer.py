@@ -51,8 +51,8 @@ def footer():
                     ),
                     html.P(
                         html.A(
-                            "bnp0001@uab.edu",
-                            href="mailto:bnp0001@uab.edu",
+                            "pkddatahub@uab.edu",
+                            href="mailto:pkddatahub@uab.edu",
                         )
                     ),
                     html.P(

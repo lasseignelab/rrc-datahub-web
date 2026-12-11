@@ -4,7 +4,7 @@
 # VERSION is the DataHub release shown on the Home and About pages.
 # Format: MAJOR.MINOR.PATCH (e.g. "0.1.0").
 VERSION = "0.2.0"
-UPDATED = "2026-12-14"
+UPDATED = "2026-12-10"
 # Release contents shown as stat tiles on the About page header.
 DATASET_COUNT = 24
 SAMPLE_COUNT = 458
