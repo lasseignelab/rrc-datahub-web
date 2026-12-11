@@ -432,7 +432,7 @@ During development, also run [axe DevTools](https://www.deque.com/axe/devtools/)
 
 ## Git conventions
 
-This project uses a Gitflow-inspired model combined with elements of GitHub Flow. Active branches are `main`, `develop`, `feature/*`, and `release/*`.
+This project uses a Gitflow-inspired model combined with elements of GitHub Flow. Active branches are `main`, `develop`, `feature/*`, `release/*`, and `hotfix/*`.
 
 ### Branch overview
 
@@ -442,6 +442,7 @@ This project uses a Gitflow-inspired model combined with elements of GitHub Flow
 | `develop` | `main` | — | Integration branch for completed features. Protected; requires one reviewer. |
 | `feature/*` | `develop` | `develop` (via PR) | One feature or fix per branch. |
 | `release/*` | `develop` | `main` (via PR) + `develop` (via CLI) | Release stabilization; bug fixes only. |
+| `hotfix/*` | `main` | `main` (via PR) + `develop` (via CLI) | Urgent fix to released code that can't wait for the next release. |
 
 ### Rules for each branch type
 
@@ -462,13 +463,31 @@ This project uses a Gitflow-inspired model combined with elements of GitHub Flow
   git push
   ```
 
+**`hotfix/*`**
+- Branch from `main` when released code has a bug that can't wait for the next release:
+  ```bash
+  git fetch origin
+  git checkout -b hotfix/<short-description> origin/main
+  ```
+- Name as `hotfix/<short-description>`, e.g. `hotfix/speed-up-gene-search`.
+- Fix only that bug — no new features. Add an entry to `AGENTS_CHANGELOG.md` as usual.
+- Merge to `main` via pull request (two reviewers required). MegaLinter and all CI checks must pass before merge.
+- After merging to `main`, merge back into `develop` via the terminal so the fix isn't lost from the next release:
+  ```bash
+  git checkout develop
+  git merge --no-ff hotfix/<short-description>
+  git push
+  ```
+- If a `release/*` branch is open at the time, merge the hotfix into that release branch instead of `develop`; the release carries it into `develop` when it merges back.
+- If the fix includes a database migration, run `alembic upgrade head` on each database after deploying.
+
 ### Branch naming rules
 
-Branch names must be **lowercase with dashes**. The `feature/` and `release/` prefixes are required for those types.
+Branch names must be **lowercase with dashes**. The `feature/`, `release/` and `hotfix/` prefixes are required for those types.
 
-Good: `feature/add-plotly-graph`, `feature/fix-pyright-imports`, `release/v0.1.0`  
+Good: `feature/add-plotly-graph`, `feature/fix-pyright-imports`, `release/v0.1.0`, `hotfix/speed-up-gene-search`  
 Bad: `DASH-BUILD-V1`, `feature/MyFeature`, `fix1`, `add-plotly-graph` (missing prefix)
 
 ## Pull requests
 
-Use the PR template at [.github/pull_request_template.md](.github/pull_request_template.md). All MegaLinter checks must pass before merge. Feature PRs require one reviewer; release and main PRs require two.
+Use the PR template at [.github/pull_request_template.md](.github/pull_request_template.md). All MegaLinter checks must pass before merge. Feature PRs require one reviewer; release, hotfix and main PRs require two.

@@ -4,6 +4,28 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-11
+
+### Hotfix branches documented (branch `hotfix/speed-up-gene-search`)
+- `AGENTS.md` Git conventions: added Gitflow `hotfix/*` branches (branch from `main`, merge to `main` via PR with two reviewers, then back into `develop` via the terminal, or into an open `release/*` branch instead), the naming rule and example, and a note to run migrations after deploying. Pull requests section: hotfix PRs need two reviewers.
+- The gene-search speed-up below moved from uncommitted changes on `release/v0.2.0` (already merged to `main`) to this hotfix branch from `main`.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-09
+
+### Faster gene search on the Analysis page (branch `hotfix/speed-up-gene-search`)
+- Problem: typing in Gene selection took about 2 seconds per search (3.5 s for one letter). `gene.gene_name` had no index, so `ILIKE 'pkd2%'` read all ~157,000 genes, and Postgres underestimated the dataset's samples (1 vs 110) so it repeated that scan once per sample.
+- `migrations/versions/c3d4e5f6a7b8_index_gene_name_lower.py` (new): btree index `ix_gene_gene_name_lower` on `lower(gene_name) text_pattern_ops`. No extension needed (pg_trgm was the alternative). `db/models.py`: the same index declared on `Gene`.
+- `pages/analysis.py`: `_search_genes` filters with `lower(gene_name) LIKE lower(term) || '%'` instead of `ILIKE`, so the index is used. New `_like_prefix` escapes `%`, `_` and `\` so typed characters match literally. Results are unchanged.
+- Measured on the local database: "pkd2" 7 ms, "PKD" 54 ms, "p" 19 ms (were 2.0 to 3.5 s). An empty search is still slow but the page never runs one.
+- `tests/test_analysis.py`: test for `_like_prefix`.
+- Deploy: run `alembic upgrade head` on each database (the index builds in a few seconds).
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-08
 
 ### Merge `develop` (v0.2.0 content, data chat, gunicorn, Analysis/Downloads rename) into `feature/render-db-upload`
