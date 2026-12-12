@@ -467,6 +467,16 @@ def _get_datasets() -> list[str]:
         session.close()
 
 
+def _like_prefix(term: str) -> str:
+    """Return a LIKE pattern matching names that start with term.
+
+    Escapes %, _ and backslash so a typed "_" or "%" matches that character
+    rather than acting as a wildcard.
+    """
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"{escaped}%"
+
+
 def _search_genes(
     search: str,
     bioproject: str | None,
@@ -490,7 +500,14 @@ def _search_genes(
         )
 
         if search:
-            query = query.filter(Gene.gene_name.ilike(f"{search}%"))
+            # lower() LIKE (not ILIKE) so Postgres can use the
+            # ix_gene_gene_name_lower index; ILIKE read the whole gene table
+            # for each sample and took about 2 seconds.
+            query = query.filter(
+                func.lower(Gene.gene_name).like(
+                    _like_prefix(search.lower()), escape="\\"
+                )
+            )
 
         return [
             row[0]
