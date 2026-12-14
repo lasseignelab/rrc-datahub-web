@@ -6,6 +6,10 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-14
 
+### Merge `develop` (Heersink funding hotfix) into `feature/add-google-analytics`
+- Conflict in this changelog only: both sides kept.
+- (Agent: Claude Opus 5.5)
+
 ### Custom Google Analytics events (branch `feature/add-google-analytics`)
 - `assets/analytics_events.js` (new): `window.datahubTrack(name, params)` pushes `{event, ...}` to `dataLayer` for a Tag Manager ID or calls `gtag("event", ...)` for a GA4 ID, and does nothing unless the production tag set `window.DATAHUB_ANALYTICS`. Empty values are dropped and strings capped at 100 characters (the GA4 limit).
 - Events: `plot_created` (dataset, plot type, gene count, gene for violin plots; sent once per new dataset/genes/plot type, not on filter-only redraws or message figures), `data_export` (CSV or PNG, with the same plot fields) and `chat_question` (no parameters; the question text is never sent).
@@ -25,6 +29,10 @@ A log of changes made by AI agents in this project, newest first.
 - `app.py`: `app.index_string` now comes from `build_index_string()`, which keeps `lang="en"` and every Dash placeholder.
 - `.env.example`, `AGENTS.md`: document `GA_MEASUREMENT_ID` and where `lang="en"` now lives.
 - `tests/test_analytics.py` (new): on only when all three conditions hold, rejects non-GA4 IDs, tag inside `<head>`, template keeps `lang="en"` and the Dash placeholders, and the test app has no tag.
+- (Agent: Claude Opus 5.5)
+
+### Heersink institutional support added to Funding (branch `hotfix/add-heersink-funding`)
+- `content/about/funding.md`: new paragraph acknowledging UAB Heersink School of Medicine Institutional Support, placed after the NIDDK/NIH grant and before the NIH disclaimer (which applies only to the NIH funding).
 - (Agent: Claude Opus 5.5)
 
 ---
