@@ -854,7 +854,7 @@ Home page
     isolation: isolate;
     overflow: hidden;
     margin-top: 0;
-    padding-bottom: 80px;
+    padding: 26px 24px 50px;
 
     background: linear-gradient(
       to bottom,
@@ -1131,21 +1131,38 @@ color:#000000;
 }
 
 /* ==========================================================================
-Downloads page
-========================================================================== */
+   Downloads page
+   ========================================================================== */
+
 /* Downloads page header spacing */
 .downloads-header-wrapper {
     margin: 1.5rem 2rem 1.5rem;
 }
 
-/* Lines the content up with the page header above it. */
+/* Main content spacing */
 .downloads-content {
     padding: 0 2rem;
 }
 
-/* ---- Datasets table (content/downloads/datasets.md) ---- */
+/* ---- Datasets table ---- */
+
+.downloads-datasets {
+    padding: 2rem;
+}
+
+.downloads-datasets > p {
+    margin-bottom: 1.5rem;
+    line-height: 1.6;
+    color: #405578;
+}
+
+.downloads-datasets-table {
+    width: 100%;
+    overflow-x: auto;
+}
 
 .downloads-markdown {
+    width: 100%;
     line-height: 1.65;
 }
 
@@ -1153,45 +1170,383 @@ Downloads page
     margin-bottom: 0;
 }
 
+/* Full-width table */
 .downloads-markdown table {
-    border-collapse: collapse;
-    margin-bottom: 1rem;
+    width: 100%;
+    min-width: 900px;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin: 1.25rem 0;
+    border: 1px solid #DCE7E3;
+    border-radius: 10px;
+    font-size: 0.95rem;
 }
 
-.downloads-markdown th,
-.downloads-markdown td {
-    border: 1px solid #ccc;
-    padding: 6px 10px;
-    text-align: left;
-}
-
+/* Table headers */
 .downloads-markdown th {
-    background-color: #f0f0f0;
+    padding: 0.9rem 1rem;
+    background-color: #E0F1EC;
+    color: #172C38;
+    font-weight: 600;
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+    border: none;
+    border-bottom: 1px solid #D5E2DE;
+}
+
+/* Keep the Samples column centered */
+.downloads-markdown th:last-child {
     text-align: center;
+}
+
+/* Table cells */
+.downloads-markdown td {
+    padding: 0.85rem 1rem;
+    border: none;
+    border-bottom: 1px solid #E5ECE9;
+    text-align: left;
     vertical-align: middle;
 }
 
-.downloads-markdown td:first-child a {
-    font-family: "IBM Plex Mono", var(--bs-font-monospace);
-    font-size: 0.9em;
+/* Alternating rows */
+.downloads-markdown tbody tr:nth-child(even) {
+    background-color: #F5F8F7;
 }
 
+.downloads-markdown tbody tr:nth-child(odd) {
+    background-color: #FFFFFF;
+}
+
+/* Hover effect */
+.downloads-markdown tbody tr:hover {
+    background-color: #EAF5F1;
+}
+
+/* Final row */
+.downloads-markdown tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* BioProject links */
+.downloads-markdown td:first-child a {
+    color: #087568;
+    font-family: "IBM Plex Mono", var(--bs-font-monospace);
+    font-size: 0.9em;
+    font-weight: 500;
+}
+
+/* Sample counts */
 .downloads-markdown td:last-child {
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
 
-.downloads-markdown tbody tr:nth-child(even) {
-    background-color: #F7F9F8;
+/* ---- Equal column widths and subtle dividers ---- */
+
+.downloads-markdown table {
+    table-layout: fixed;
+    width: 100%;
 }
 
-@media (max-width: 576px) {
-    .downloads-content {
-        padding: 0 1rem;
-    }
+/* Distribute all seven columns evenly */
+.downloads-markdown th,
+.downloads-markdown td {
+    width: 14.2857%;
+    border-right: 1px solid #E5EAE8;
+}
+
+/* Remove divider after the final column */
+.downloads-markdown th:last-child,
+.downloads-markdown td:last-child {
+    border-right: none;
+}
+
+/* Keep BioProject accessions on one line */
+.downloads-markdown td:first-child {
+    white-space: nowrap;
 }
 
 
+/* ---- Downloads search ---- */
+
+
+.downloads-table-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 1.5rem;
+    width: 100%;
+    margin-bottom: 1.5rem;
+}
+
+.downloads-search-field {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+}
+
+#downloads-search,
+#downloads-search.downloads-search-input {
+    display: block;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+}
+
+.downloads-search-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    color: #172C38;
+    font-weight: 600;
+}
+
+.downloads-search-input {
+    display: block;
+    width: 100% !important;
+    box-sizing: border-box;
+    min-height: 44px;
+    border: 1px solid #DCE7E3;
+    border-radius: 8px;
+}
+
+.downloads-search-input:focus {
+    border-color: #087568;
+    box-shadow: 0 0 0 3px rgba(8, 117, 104, 0.10);
+}
+
+.downloads-result-count {
+    flex-shrink: 0;
+    margin: 1rem 0 0;
+    color: #68758A;
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
+.downloads-notes {
+    margin-top: 1.5rem;
+}
+
+/* Search input with leading icon */
+.downloads-search-control {
+    position: relative;
+    width: 100%;
+}
+
+.downloads-search-icon {
+    position: absolute;
+    top: 50%;
+    left: 15px;
+    transform: translateY(-50%);
+    color: #8A949E;
+    font-size: 1rem;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.downloads-search-input {
+    width: 100% !important;
+    padding-left: 2.7rem !important;
+}
+
+#downloads-search::-webkit-search-cancel-button {
+    filter: grayscale(100%);
+    opacity: 0.65;
+    cursor: pointer;
+}
+
+
+/* ---- Sortable dataset table headings ---- */
+
+.downloads-sort-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.downloads-sort-button:hover {
+    color: #087568;
+}
+
+.downloads-sort-indicator {
+    flex-shrink: 0;
+    color: #87938F;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.downloads-sort-button:hover .downloads-sort-indicator {
+    color: #087568;
+}
+
+.downloads-sort-button:focus-visible {
+    outline: 2px solid #087568;
+    outline-offset: 3px;
+    border-radius: 3px;
+}
+
+/* Keep Samples (n) centered */
+.downloads-markdown th:last-child .downloads-sort-button {
+    justify-content: center;
+}
+
+/* ---- Downloads table footer and pagination ---- */
+
+.downloads-table-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    margin-top: 1.25rem;
+}
+
+.downloads-table-footer .downloads-result-count {
+    margin: 0;
+    color: #68758A;
+    font-size: 0.9rem;
+}
+
+.downloads-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.downloads-page-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0.45rem 0.75rem;
+
+    color: #172C38;
+    background: #ffffff;
+    border: 1px solid #DCE4E1;
+    border-radius: 7px;
+
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease;
+}
+
+.downloads-page-button:hover:not(:disabled):not(.active) {
+    background: #EAF5F1;
+    border-color: #A8CEC3;
+    color: #087568;
+}
+
+.downloads-page-button.active {
+    color: #ffffff;
+    background: #087568;
+    border-color: #087568;
+    font-weight: 600;
+}
+
+.downloads-page-button:disabled {
+    color: #AAB3BE;
+    background: #F7F8F9;
+    border-color: #E3E7EA;
+    cursor: not-allowed;
+}
+
+.downloads-page-button:focus-visible {
+    outline: 2px solid #087568;
+    outline-offset: 3px;
+}
+
+.downloads-page-nav {
+    min-width: 95px;
+}
+
+/* Info banner */
+
+.downloads-info-banner {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    margin-bottom: 1.25rem;
+    padding: 1rem 1.5rem;
+
+    background: #E5F3EF;
+    border: 1px solid #D8EAE4;
+    border-radius: 10px;
+}
+
+/* Information icon */
+.downloads-info-icon {
+    display: flex;
+    flex: 0 0 40px;
+    align-items: center;
+    justify-content: center;
+
+    width: 40px;
+    height: 40px;
+    color: #087568;
+    font-size: 1.7rem;
+}
+
+/* Vertical divider */
+.downloads-info-divider {
+    align-self: stretch;
+    width: 2px;
+    min-height: 42px;
+    background: #A8D2C7;
+}
+
+/* Information text */
+.downloads-info-content {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.downloads-info-title {
+    margin: 0 0 0.2rem;
+    color: #172C38;
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.downloads-info-description {
+    margin: 0;
+    color: #405B5D;
+    font-size: 0.95rem;
+    line-height: 1.5;
+}
+
+/* Version badge */
+.downloads-version-badge {
+    flex-shrink: 0;
+    padding: 0.45rem 0.85rem;
+    color: #168044;
+    background: #D9F2E5;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
 
 /* ==========================================================================
 Analysis page
@@ -1663,6 +2018,398 @@ color: var(--ink);
 color: var(--meta);
 }
 
+
+/* ==========================================================================
+   Home-page Data Chat Component
+   ========================================================================== */
+
+/* Main white chat card */
+.data-chat {
+  width: 100%;
+  max-width: 1150px;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid #e2e8e6;
+  border-radius: 16px;
+  box-shadow: 0 8px 20px rgba(24, 65, 57, 0.12);
+}
+
+/* ---- Chat header ---- */
+
+.data-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e7ecea;
+}
+
+.data-chat-heading-content {
+  position: relative;
+  min-width: 0;
+  padding-left: 20px;
+}
+
+.data-chat-heading-content::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 7px;
+  content: "";
+  background: #087568;
+  border-radius: 5px;
+}
+
+.data-chat-heading {
+  margin: 0 0 5px;
+  color: #10172f;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.data-chat-subheading {
+  margin: 0;
+  color: #405578;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+/* New Chat button */
+.data-chat-new {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 20px;
+  color: #087568;
+  font-size: 0.95rem;
+  font-weight: 600;
+  background: #ffffff;
+  border: 1.5px solid #087568;
+  border-radius: 24px;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.data-chat-new:hover:not(:disabled) {
+  color: #ffffff;
+  background: #065f54;
+  border-color: #065f54;
+}
+
+.data-chat-new:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ---- Initial empty state ---- */
+
+.data-chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 245px;
+  padding: 28px 32px 20px;
+  text-align: center;
+}
+
+.data-chat-empty[hidden] {
+  display: none;
+}
+
+.data-chat-empty-icon {
+    margin-bottom: 20px;
+    color: #087568;
+}
+
+.data-chat-empty-title {
+  margin: 0 0 8px;
+  color: #10172f;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.data-chat-empty-description {
+  max-width: 650px;
+  margin: 0;
+  color: #34415e;
+  font-size: 1.05rem;
+  line-height: 1.55;
+}
+
+/* ---- Conversation log ---- */
+
+.data-chat-log {
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 24px 28px;
+  background: #ffffff;
+}
+
+.data-chat-log-empty {
+  display: none;
+}
+
+.data-chat-message {
+  margin-bottom: 16px;
+}
+
+.data-chat-message:last-child {
+  margin-bottom: 0;
+}
+
+.data-chat-message p:last-child {
+  margin-bottom: 0;
+}
+
+.data-chat-speaker {
+  display: block;
+  margin-bottom: 5px;
+  color: #68758a;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.data-chat-user {
+  padding: 10px 14px;
+  color: #17233b;
+  background: #f0f5f3;
+  border-radius: 10px;
+}
+
+.data-chat-user p {
+  white-space: pre-wrap;
+}
+
+.data-chat-assistant {
+  color: #17233b;
+  line-height: 1.6;
+}
+
+.data-chat-assistant table {
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.data-chat-assistant th,
+.data-chat-assistant td {
+  padding: 6px 10px;
+  border: 1px solid #d8e1dd;
+}
+
+/* ---- Question input ---- */
+
+.data-chat-form {
+    margin-top: 24px;
+    padding: 0 20px 18px;
+}
+
+.data-chat-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 5px 6px 5px 16px;
+  background: #ffffff;
+  border: 1.5px solid #dce4e1;
+  border-radius: 14px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.data-chat-input-row:focus-within {
+    border-color: #087568;
+    box-shadow: 0 0 0 3px rgba(8, 117, 104, 0.10);
+}
+
+.data-chat-search-icon {
+  flex-shrink: 0;
+  color: #087568;
+}
+
+.data-chat-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+textarea.data-chat-input {
+  display: block;
+  width: 100%;
+  height: 38px;
+  min-height: 38px;
+  max-height: 200px;
+  padding: 6px 0;
+  color: #17233b;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 26px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  overflow-y: hidden;
+}
+
+textarea.data-chat-input:focus,
+textarea.data-chat-input:focus-visible {
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+textarea.data-chat-input::placeholder {
+  color: #697386;
+  opacity: 1;
+}
+
+/* Green send button */
+.data-chat-send-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 46px;
+  padding: 0;
+  color: #ffffff;
+  background: #087568;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.data-chat-send-button:hover {
+  background: #076157;
+}
+
+.data-chat-send-button:active {
+  background: #087568;
+}
+
+.data-chat-send-button:focus-visible {
+  outline: 2px solid #087568;
+  outline-offset: 3px;
+}
+
+.data-chat-hint {
+    margin: 12px 0 0;
+    padding: 0;
+    line-height: 1.2;
+    color: #68758a;
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+/* ---- Status messages ---- */
+
+.data-chat-status {
+    min-height: 0;
+    margin-top: 2px;
+    padding: 0 20px 12px;
+    line-height: 1.2;
+    color: #68758a;
+    text-align: center;
+}
+
+.data-chat-queued {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: #68758a;
+  font-style: italic;
+  text-align: center;
+}
+
+.data-chat-disclaimer {
+  margin: 0;
+  padding: 0 20px 12px;
+  color: #68758a;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.data-chat-disclaimer[hidden],
+.data-chat-queued[hidden] {
+  display: none;
+}
+
+/* Searching indicator */
+.data-chat-searching p {
+  font-style: italic;
+}
+
+.data-chat-searching p::before {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.5em;
+  content: "";
+  vertical-align: middle;
+  background: #079568;
+  border-radius: 50%;
+  animation: data-chat-searching-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes data-chat-searching-pulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .data-chat-searching p::before {
+    animation: none;
+  }
+}
+
+/* Text description under the Analysis violin plot (also announced via
+   role="status" on its inner span). */
+.plot-caption {
+    margin-top: 0.5rem;
+    font-size: 0.95rem;
+    color: #212529;
+}
+
+/* Multi-gene heatmap: the figure sets its own height (it grows with the
+   number of genes), so drop the 16:9 box used for the violin plot. */
+#plot-container.plot-heatmap {
+  aspect-ratio: auto;
+}
+
+/* Violin plot with many groups on a narrow screen: plot_reflow.js sets the
+   graph's height to fit the wrapped or upright group labels, so drop the
+   16:9 box. */
+#plot-container.plot-tall {
+  aspect-ratio: auto;
+}
+
+/* Gene selection: hide the dropdown's built-in "Select all". It selects
+   only the options loaded in the list (the first 50 search matches), not
+   every gene, so it never means what it says. "Select all" is always the
+   first action button; "Deselect all" and the clear-all x stay. */
+.gene-select-col .dash-dropdown-actions .dash-dropdown-action-button:first-child {
+  display: none;
+}
+
+
+
+
 /* ==========================================================================
 Responsive
 ========================================================================== */
@@ -1785,6 +2532,35 @@ Responsive
         transform: none;
     }
 
+    /* ---- Home Page Data Chat Component ---- */
+    .data-chat {
+        max-width: 100%;
+    }
+
+    .data-chat-header {
+        padding: 18px;
+    }
+
+    .data-chat-heading {
+        font-size: 1.15rem;
+    }
+
+    .data-chat-subheading {
+        font-size: 0.9rem;
+    }
+
+    .data-chat-empty {
+        min-height: 220px;
+        padding: 24px 20px;
+    }
+
+    .data-chat-empty-title {
+        font-size: 1.5rem;
+    }
+
+    .data-chat-empty-description {
+        font-size: 0.95rem;
+    }
 
 }
 
@@ -1968,6 +2744,99 @@ Responsive
         flex-wrap: wrap;
     }
 
+    /* ---- Home Page Data Chat Component ---- */
+    .data-chat-header {
+        align-items: flex-start;
+        gap: 12px;
+        padding: 16px;
+    }
+
+    .data-chat-heading-content {
+        padding-left: 14px;
+    }
+
+    .data-chat-heading-content::before {
+        width: 5px;
+    }
+
+    .data-chat-heading {
+        font-size: 1rem;
+    }
+
+    .data-chat-subheading {
+        font-size: 0.82rem;
+    }
+
+    .data-chat-new {
+        min-height: 38px;
+        padding: 6px 10px;
+        font-size: 0.8rem;
+    }
+
+    .data-chat-empty {
+        min-height: 200px;
+        padding: 22px 16px;
+    }
+
+    .data-chat-empty-icon {
+        width: 44px;
+        margin-bottom: 14px;
+    }
+
+    .data-chat-empty-title {
+        font-size: 1.3rem;
+    }
+
+    .data-chat-empty-description {
+        font-size: 0.88rem;
+    }
+
+    .data-chat-form {
+        padding: 18px 20px 0;
+    }
+
+    .data-chat-input-row {
+        gap: 8px;
+        padding-left: 12px;
+    }
+
+    .data-chat-send-button {
+        width: 46px;
+        height: 42px;
+    }
+
+    .data-chat-log {
+        padding: 16px;
+    }
+    /* ---- Downloads Page ---- */
+
+    .downloads-header-wrapper {
+        margin: 1rem 1rem 1.25rem;
+    }
+
+    .downloads-content {
+        padding: 0 1rem;
+    }
+
+    .downloads-datasets {
+        padding: 1rem;
+    }
+
+    .downloads-table-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+    }
+
+    .downloads-search-field {
+        max-width: none;
+    }
+
+    .downloads-result-count {
+        margin-bottom: 0;
+    }
+
+
 
     /* ------------------------------------------------------
        FOOTER
@@ -2082,229 +2951,4 @@ Responsive
     }
 }
 
-}
-
-/* ---- Home-page data chat (components/data_chat.py) ---- */
-
-.data-chat {
-  width: 100%;
-  max-width: 850px;
-  margin: 0 auto;
-  text-align: left;
-}
-
-.data-chat-log {
-  /* Fills the window under the navbar, leaving room for the disclaimer,
-     question field and status line (about 270px in all), so the box and
-     the field stay on one screen; never shorter than 320px. */
-  max-height: max(320px, calc(100vh - 270px));
-  overflow-y: auto;
-  margin-bottom: 6px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bs-body-bg);
-}
-
-.data-chat-log-empty {
-  display: none;
-}
-
-.data-chat-message {
-  margin-bottom: 12px;
-}
-
-.data-chat-message:last-child {
-  margin-bottom: 0;
-}
-
-.data-chat-message p:last-child {
-  margin-bottom: 0;
-}
-
-.data-chat-speaker {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--meta);
-}
-
-.data-chat-user {
-  padding: 8px 12px;
-  border-radius: 8px;
-  /* Light grey, the same as other light-grey fills on the site. */
-  background: #f0f0f0;
-  color: var(--ink);
-}
-
-/* Keep the line breaks of a question typed on several lines. */
-.data-chat-user p {
-  white-space: pre-wrap;
-}
-
-.data-chat-assistant table {
-  margin: 8px 0;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-
-.data-chat-assistant th,
-.data-chat-assistant td {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-}
-
-.data-chat-label {
-  display: block;
-  margin-bottom: 6px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.data-chat-input-row {
-  display: flex;
-  gap: 10px;
-  /* Buttons stay level with the last line as the question field grows. */
-  align-items: flex-end;
-}
-
-.data-chat-input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* A one-line textarea that assets/data_chat_input.js grows as the user
-   types (up to 200px, then it scrolls). 40px matches the buttons. */
-textarea.data-chat-input {
-  display: block;
-  box-sizing: border-box;
-  height: 40px;
-  min-height: 40px;
-  padding: 6px 12px;
-  font-size: 18px;
-  line-height: 26px;
-  color: var(--ink);
-  background: var(--bs-body-bg);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  resize: none;
-  overflow-y: hidden;
-}
-
-textarea.data-chat-input:focus-visible {
-  outline: 2px solid var(--uab-green);
-  outline-offset: 1px;
-}
-
-.data-chat-new {
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 16px;
-  font-size: 16px;
-}
-
-/* How to send a question, under the field (there is no Ask button). */
-.data-chat-hint {
-  margin: 4px 0 0;
-  font-size: 0.85rem;
-  text-align: center;
-  color: var(--meta);
-}
-
-/* `hidden` would otherwise lose to Bootstrap's .btn display rule. */
-.data-chat-new[hidden] {
-  display: none;
-}
-
-/* On phones the question field gets its own line, buttons under it. */
-@media (max-width: 640px) {
-  .data-chat-input-row {
-    flex-wrap: wrap;
-  }
-
-  .data-chat-input {
-    flex-basis: 100%;
-  }
-}
-
-.data-chat-status {
-  min-height: 1.5rem;
-  margin-top: 8px;
-  text-align: center;
-  color: var(--meta);
-}
-
-/* Questions waiting for the current answer (data_chat.render_queue). */
-.data-chat-queued {
-  margin: 0;
-  text-align: center;
-  color: var(--meta);
-  font-style: italic;
-}
-
-.data-chat-disclaimer {
-  margin: 0 0 16px;
-  font-size: 0.85rem;
-  text-align: center;
-  color: var(--meta);
-}
-
-/* Stands in for the answer while it is on its way (data_chat.render_log);
-   the answer replaces it. The text stays at full contrast; only the
-   decorative dot in front of it pulses. */
-.data-chat-searching p {
-  font-style: italic;
-}
-
-.data-chat-searching p::before {
-  content: "";
-  display: inline-block;
-  width: 0.6em;
-  height: 0.6em;
-  margin-right: 0.5em;
-  border-radius: 50%;
-  background: var(--bs-primary);
-  vertical-align: middle;
-  animation: data-chat-searching-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes data-chat-searching-pulse {
-  50% { opacity: 0.25; transform: scale(0.7); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .data-chat-searching p::before {
-    animation: none;
-  }
-}
-
-/* Text description under the Analysis violin plot (also announced via
-   role="status" on its inner span). */
-.plot-caption {
-    margin-top: 0.5rem;
-    font-size: 0.95rem;
-    color: #212529;
-}
-
-/* Multi-gene heatmap: the figure sets its own height (it grows with the
-   number of genes), so drop the 16:9 box used for the violin plot. */
-#plot-container.plot-heatmap {
-  aspect-ratio: auto;
-}
-
-/* Violin plot with many groups on a narrow screen: plot_reflow.js sets the
-   graph's height to fit the wrapped or upright group labels, so drop the
-   16:9 box. */
-#plot-container.plot-tall {
-  aspect-ratio: auto;
-}
-
-/* Gene selection: hide the dropdown's built-in "Select all". It selects
-   only the options loaded in the list (the first 50 search matches), not
-   every gene, so it never means what it says. "Select all" is always the
-   first action button; "Deselect all" and the clear-all x stay. */
-.gene-select-col .dash-dropdown-actions .dash-dropdown-action-button:first-child {
-  display: none;
 }
