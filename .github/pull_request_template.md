@@ -52,7 +52,10 @@
 - [ ] Dash callback updates that change content are announced to screen readers (`role="status"` or `role="alert"`)
 - [ ] `<html lang="en">` is set (handled by `app.index_string` — do not remove it)
 
+## Setup
 <!-- How to setup the project before reproducing results? -->
+
+### New to the project
 
 - If you are new to this project, be sure you have followed the "Running the Application Guide - 5. Instructions on Running a Dash + Plotly + PostgreSQL Project" directions from the following document.
 
@@ -84,6 +87,15 @@ python -m etl.download
 python -m etl.load
 
 ```
+### Specific to this Pull Request
+Make sure you have the up-to-date code.
+```
+git fetch origin
+git checkout <a-branch>
+git pull origin <a-branch>
+
+```
+<!-- How to setup this specific pull request? -->
 
 ## Test Functionality 
 <!-- How to test the functionality? -->
