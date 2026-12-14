@@ -4,6 +4,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-14
+
+### Google Analytics on the production site only (branch `feature/add-google-analytics`)
+- `components/analytics.py` (new): adds the GA4 `gtag.js` tag to the page `<head>` only when `RENDER=true`, `RENDER_GIT_BRANCH=main` and `GA_MEASUREMENT_ID` holds a valid `G-` ID, so local runs, tests, CI and preview or develop deploys send nothing. The ID is checked against a pattern before it is written into the script tag. Page changes inside the app are counted by GA4's enhanced measurement (browser history events), so no callback was needed.
+- `app.py`: `app.index_string` now comes from `build_index_string()`, which keeps `lang="en"` and every Dash placeholder.
+- `.env.example`, `AGENTS.md`: document `GA_MEASUREMENT_ID` and where `lang="en"` now lives.
+- `tests/test_analytics.py` (new): on only when all three conditions hold, rejects non-GA4 IDs, tag inside `<head>`, template keeps `lang="en"` and the Dash placeholders, and the test app has no tag.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-11
 
 ### Merge `main` (v0.2.0 release metadata hotfix) into `hotfix/speed-up-gene-search`

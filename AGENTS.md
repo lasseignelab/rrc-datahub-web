@@ -111,13 +111,14 @@ cp .env.example .env
 | `DB_PASSWORD` | Database password |
 | `OPENAI_API_KEY` | OpenAI API key for the home-page data chat (`components/chat_assistant.py`), from https://platform.openai.com/api-keys. Without it the chat replies that it isn't configured. |
 | `OPENAI_MODEL` | Optional model for the data chat (default `gpt-5.4-mini`). |
+| `GA_MEASUREMENT_ID` | Google Analytics 4 measurement ID (`G-XXXXXXX`). Set it only on the production Render service. The tag is added only when `RENDER=true` and `RENDER_GIT_BRANCH=main` (both set by Render) and this ID is valid, so local runs, CI and preview or develop deploys never send analytics. See `components/analytics.py`. |
 | `GITHUB_TOKEN` | Personal access token with `repo` read scope for `lasseignelab/rrc-datahub` |
 | `CHEAHA_HOST` | UAB Cheaha SSH hostname (e.g. `cheaha.rc.uab.edu`) |
 | `CHEAHA_USER` | Your Cheaha username |
 | `CHEAHA_BASE_PATH` | Remote base path containing `PRJNA*` directories on Cheaha |
 | `STAGING_DIR` | Local directory for ETL-downloaded files (default `staging/`) |
 
-Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step. `OPENAI_API_KEY` is required only for the home-page data chat.
+Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step. `OPENAI_API_KEY` is required only for the home-page data chat. `GA_MEASUREMENT_ID` is needed only on the production Render service.
 
 ## Database
 
@@ -422,7 +423,7 @@ During development, also run [axe DevTools](https://www.deque.com/axe/devtools/)
 - Modals and dialogs must trap focus while open and return focus on close.
 
 **Language**
-- The `<html lang="en">` attribute is set via `app.index_string` in `app.py`. Do not remove or replace `app.index_string` without preserving `lang="en"`.
+- The `<html lang="en">` attribute is set via `app.index_string`, built by `build_index_string()` in `components/analytics.py`. Do not change that template without preserving `lang="en"`.
 
 **Dynamic content (Dash callbacks)**
 - Callback updates that change visible content must be announced to screen readers. Wrap status messages in an element with `role="status"` (polite) or `role="alert"` (assertive). Dash does not do this automatically.
