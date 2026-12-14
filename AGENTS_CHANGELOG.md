@@ -4,6 +4,14 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-14
+
+### Heersink institutional support added to Funding (branch `hotfix/add-heersink-funding`)
+- `content/about/funding.md`: new paragraph acknowledging UAB Heersink School of Medicine Institutional Support, placed after the NIDDK/NIH grant and before the NIH disclaimer (which applies only to the NIH funding).
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-11
 
 ### Merge `main` (v0.2.0 release metadata hotfix) into `hotfix/speed-up-gene-search`
