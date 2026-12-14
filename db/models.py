@@ -12,6 +12,8 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import NUMRANGE
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -88,6 +90,15 @@ class Gene(Base):
     """One row per reference gene from the Ensembl annotation."""
 
     __tablename__ = "gene"
+    # Serves the Analysis page's case-insensitive prefix search
+    # (lower(gene_name) LIKE 'pkd%'); created by migration c3d4e5f6a7b8.
+    __table_args__ = (
+        Index(
+            "ix_gene_gene_name_lower",
+            func.lower(text("gene_name")).label("gene_name_lower"),
+            postgresql_ops={"gene_name_lower": "text_pattern_ops"},
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     gene_id: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
