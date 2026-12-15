@@ -6,6 +6,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-15
 
+### Sequencing runs combined into biological samples (branch `feature/fix-automatic-sample-counts`)
+- Problem: the `sample` table held one row per SRA run, so PRJNA1225177 (55 samples) and PRJNA891209 (6 samples), with two runs per sample, were counted, plotted and tested twice over.
+- `etl/load.py`: runs sharing a BioSample within a BioProject become one `sample` row. Run accessions, FASTQ links and hashes are listed with "; "; bases, spots and size are summed. TPM is the mean across runs weighted by each run's read count (`spots`), which approximates quantifying the pooled reads. The load stops with an error if such runs differ in any sample or library field (genotype, experiment, ...) or if a TPM file holds only some of a sample's runs.
+- `migrations/versions/d4e5f6a7b8c9_*.py` (new), `db/models.py`: `run`, `run_hash` and `read_hash` widened to text. No page queries changed: counts, plots, tests, CSV and chat all read the `sample` table.
+- `config.py`: SAMPLE_COUNT 458 -> 397 (148 human, 249 mouse); same in `content/about/datasets.md` and the Samples (n) column of `content/downloads/datasets.md`. The v0.2.0 entry in `release-history.md` is unchanged. VERSION not bumped.
+- `content/about/limitations.md`: run-counting limitation removed. `methodology.md`: how runs are combined. `components/chat_assistant.py`: prompt says a sample is a biological sample.
+- `tests/test_load.py` (new); `tests/test_downloads.py`: Samples (n) must add up to SAMPLE_COUNT.
+- Checked with a full load into a scratch PostgreSQL database: 397 samples (61 combined), stored TPM matches the source files, pytest passes (259). Not run: MegaLinter, pa11y.
+- Deploy: `alembic upgrade head`, then `python -m etl.load` (a reload is required), then copy the database to Render.
+- (Agent: Claude Opus 5.5)
+
 ### About page wording: abbreviations, American spelling, Oxford commas (branch `feature/improve-about-page`)
 - Abbreviations: NCBI spelled out at first use on the About page (`content/about/datasets.md`) and on the Downloads page (`pages/downloads.py`); HPC introduced and TPM no longer re-introduced in `methodology.md`; GEO and ENA abbreviations removed because they were never used (`methodology.md`, `limitations.md`); heading is now "Quality control (QC)" and later mentions use QC (`methodology.md`, `future-directions.md`).
 - `acknowledgments.md`: "UAB/CHOP PKD group" is now "UAB/Children's Hospital PKD group". CHOP here means Children's Hospital, not Children's Hospital of Philadelphia; the abbreviation is dropped because it was used only once.

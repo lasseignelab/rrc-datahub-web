@@ -37,7 +37,11 @@ class Dataset(Base):
 
 
 class Sample(Base):
-    """One row per SRA run (sequencing sample) within a BioProject dataset."""
+    """One row per biological sample (BioSample) within a BioProject dataset.
+
+    A sample sequenced in several SRA runs is still one row: etl/load.py
+    combines the runs, and ``run`` lists every accession ("SRR1; SRR2").
+    """
 
     __tablename__ = "sample"
 
@@ -45,7 +49,7 @@ class Sample(Base):
     dataset_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("dataset.id"), nullable=False, index=True
     )
-    run: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    run: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     biosample: Mapped[str | None] = mapped_column(String(20))
     sample_name: Mapped[str | None] = mapped_column(String(100))
     experiment: Mapped[str | None] = mapped_column(String(20))
@@ -62,8 +66,8 @@ class Sample(Base):
     model: Mapped[str | None] = mapped_column(String(100))
     fastq_ftp: Mapped[str | None] = mapped_column(Text)
     fastq_md5: Mapped[str | None] = mapped_column(Text)
-    run_hash: Mapped[str | None] = mapped_column(String(32))
-    read_hash: Mapped[str | None] = mapped_column(String(32))
+    run_hash: Mapped[str | None] = mapped_column(Text)
+    read_hash: Mapped[str | None] = mapped_column(Text)
     tax_id: Mapped[int | None] = mapped_column(Integer)
     scientific_name: Mapped[str | None] = mapped_column(String(100))
     source_name: Mapped[str | None] = mapped_column(String(200))

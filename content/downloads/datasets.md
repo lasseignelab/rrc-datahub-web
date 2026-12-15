@@ -18,11 +18,11 @@
 | [PRJNA594607](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA594607) | *Homo sapiens* | Lu et al., 2020 | Not provided | Cell line | Not provided | 8 |
 | [PRJNA761104](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA761104) | *Homo sapiens* | Dang et al., 2022 | Not provided | Cell line | Not provided | 4 |
 | [PRJNA802014](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA802014) | *Homo sapiens* | Tran et al., 2022 | *PKD2* | Organoid | Not provided | 36 |
-| [PRJNA891209](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA891209) | *Homo sapiens* | Mae et al., 2023 | *PKD1* | iPSC-derived | 6 weeks† | 12 |
+| [PRJNA891209](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA891209) | *Homo sapiens* | Mae et al., 2023 | *PKD1* | iPSC-derived | 6 weeks† | 6 |
 | [PRJNA952259](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA952259) | *Homo sapiens* | Guo et al., 2026 | Not provided | In vivo tissue, Organoid | Not provided | 15 |
 | [PRJNA1091688](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1091688) | *Homo sapiens* | Tran et al., 2026 | *BICC1* | Cell line | Not provided | 6 |
 | [PRJNA1207576](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1207576) | *Homo sapiens* | Scarlat et al., 2025 | Wild-type only | iPSC-derived | 10, 24 days† | 6 |
-| [PRJNA1225177](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1225177) | *Homo sapiens* | Decuypere et al., 2025 | *PKD1* | In vivo tissue | Not provided | 110 |
+| [PRJNA1225177](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1225177) | *Homo sapiens* | Decuypere et al., 2025 | *PKD1* | In vivo tissue | Not provided | 55 |
 | [PRJNA1259002](https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1259002) | *Homo sapiens* | Guo et al., 2026 | Not applicable | Organoid | Not provided | 6 |
 
 Underlying variant lists the PKD-related genes modeled in each dataset;
@@ -34,7 +34,6 @@ record states the field does not apply.
 Age: P = postnatal day. † For iPSC-derived samples, age is time in culture
 as reported by the depositor, not donor age.
 
-Samples (n) counts sequencing runs, as plotted on the Analysis page.
-PRJNA1225177 and PRJNA891209 have two runs per biological sample (55 and 6
-biological samples); runs will be combined per sample in v0.2.1. See Known
-limitations on the [About](/about#limitations) page.
+Samples (n) counts biological samples. In PRJNA1225177 and PRJNA891209, each
+sample was sequenced in two runs, which are combined into one value per sample;
+see Methodology on the [About](/about#methodology) page.

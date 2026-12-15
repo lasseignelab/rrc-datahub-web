@@ -22,6 +22,11 @@ annotation, or the GRCh38 human reference genome (primary assembly) with
 GENCODE release 50 annotation, and quantified with Salmon. Gene-level TPM
 values were taken from the merged Salmon output.
 
+Each plotted value is one biological sample (NCBI BioSample). In two human
+datasets (PRJNA1225177 and PRJNA891209), each sample was sequenced in two runs.
+Runs were quantified separately, then combined into one TPM value per sample
+and gene: the mean across runs, weighted by each run's number of reads.
+
 nf-core/rnaseq results are not fully reproducible between runs, so the
 processed outputs for each release are archived on Zenodo (v0.2.0:
 [doi:10.5281/zenodo.25104712](https://doi.org/10.5281/zenodo.25104712); v0.1.0:

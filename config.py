@@ -7,7 +7,8 @@ VERSION = "0.2.0"
 UPDATED = "2026-12-10"
 # Release contents shown as stat tiles on the About page header.
 DATASET_COUNT = 24
-SAMPLE_COUNT = 458
+# Biological samples (BioSamples), not sequencing runs.
+SAMPLE_COUNT = 397
 # ----------------------------------------------------------
 
 GITHUB_URL = "https://github.com/lasseignelab/rrc-datahub"
