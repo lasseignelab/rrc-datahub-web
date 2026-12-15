@@ -12,6 +12,7 @@
 - [Updating the Render database](#updating-the-render-database)
 - [Testing](#testing)
 - [Running the app](#running-the-app)
+- [Analytics](#analytics)
 - [Linting (MegaLinter)](#linting-megalinter)
 - [Code style](#code-style)
 - [Accessibility (ADA Title II / WCAG 2.1 AA)](#accessibility-ada-title-ii--wcag-21-aa)
@@ -111,13 +112,14 @@ cp .env.example .env
 | `DB_PASSWORD` | Database password |
 | `OPENAI_API_KEY` | OpenAI API key for the home-page data chat (`components/chat_assistant.py`), from https://platform.openai.com/api-keys. Without it the chat replies that it isn't configured. |
 | `OPENAI_MODEL` | Optional model for the data chat (default `gpt-5.4-mini`). |
+| `GA_MEASUREMENT_ID` | Google Tag Manager container ID (`GTM-XXXXXXX`, loads the container's tags, including GA4) or Google Analytics 4 measurement ID (`G-XXXXXXX`, loads GA4 directly). Set it only on the production Render service. The tag is added only when `RENDER=true` and `RENDER_GIT_BRANCH=main` (both set by Render) and this ID is valid, so local runs, CI and preview or develop deploys never send analytics. See `components/analytics.py`. |
 | `GITHUB_TOKEN` | Personal access token with `repo` read scope for `lasseignelab/rrc-datahub` |
 | `CHEAHA_HOST` | UAB Cheaha SSH hostname (e.g. `cheaha.rc.uab.edu`) |
 | `CHEAHA_USER` | Your Cheaha username |
 | `CHEAHA_BASE_PATH` | Remote base path containing `PRJNA*` directories on Cheaha |
 | `STAGING_DIR` | Local directory for ETL-downloaded files (default `staging/`) |
 
-Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step. `OPENAI_API_KEY` is required only for the home-page data chat.
+Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step. `OPENAI_API_KEY` is required only for the home-page data chat. `GA_MEASUREMENT_ID` is needed only on the production Render service.
 
 ## Database
 
@@ -316,6 +318,30 @@ gunicorn app:server
 
 Gunicorn reads its settings from [gunicorn.conf.py](gunicorn.conf.py) automatically: 3 worker processes with 4 threads each (`gthread`) and a 120-second timeout, so a slow data-chat answer doesn't block other visitors. Override with `WEB_CONCURRENCY`, `GUNICORN_THREADS` and `GUNICORN_TIMEOUT`. The listen address is gunicorn's default (`127.0.0.1:8000`, or `0.0.0.0:$PORT` when `PORT` is set); pass `-b` to change it.
 
+## Analytics
+
+Google Analytics runs only on the production Render deploy (`RENDER=true`, `RENDER_GIT_BRANCH=main`, and `GA_MEASUREMENT_ID` set); see [components/analytics.py](components/analytics.py). Page views between Dash pages are counted by GA4's enhanced measurement ("page changes based on browser history events").
+
+[assets/analytics_events.js](assets/analytics_events.js) adds these custom events. They are no-ops whenever the tag is off, and never include chat text or personal data:
+
+| Event | When | Parameters |
+|---|---|---|
+| `plot_created` | A new plot is drawn on the Analysis page (filter-only redraws of the same plot are not counted) | `dataset`, `plot_type` (`violin`/`heatmap`), `gene_count`, `gene` (violin only) |
+| `data_export` | Download PNG or Download CSV is clicked | `file_type` (`png`/`csv`) plus the `plot_created` parameters |
+| `chat_question` | A non-empty question is sent in the home-page chat | none |
+
+To add an event, call `window.datahubTrack("event_name", {param: value})` from the page's JavaScript.
+
+**With a Tag Manager ID (`GTM-`)** events are pushed to `dataLayer`, so the container must forward them to GA4:
+1. Variables: add a Data Layer Variable for each parameter (`dataset`, `plot_type`, `gene_count`, `gene`, `file_type`).
+2. Trigger: Custom Event, event name `plot_created|data_export|chat_question`, "Use regex matching" ticked.
+3. Tag: Google Analytics: GA4 Event, event name `{{Event}}`, an event parameter for each variable, fired by that trigger.
+4. Publish the container.
+
+**With a GA4 ID (`G-`)** events go straight to GA4 with `gtag("event", ...)`.
+
+Either way, register each parameter as an event-scoped custom dimension in GA4 (Admin → Custom definitions) to use it in reports.
+
 ## Linting (MegaLinter)
 
 CI runs MegaLinter on every push via `.github/workflows/mega-linter.yml`. Only the `PYTHON` linter family is enabled (pylint + ruff). Pylint errors **will** fail the build.
@@ -422,7 +448,7 @@ During development, also run [axe DevTools](https://www.deque.com/axe/devtools/)
 - Modals and dialogs must trap focus while open and return focus on close.
 
 **Language**
-- The `<html lang="en">` attribute is set via `app.index_string` in `app.py`. Do not remove or replace `app.index_string` without preserving `lang="en"`.
+- The `<html lang="en">` attribute is set via `app.index_string`, built by `build_index_string()` in `components/analytics.py`. Do not change that template without preserving `lang="en"`.
 
 **Dynamic content (Dash callbacks)**
 - Callback updates that change visible content must be announced to screen readers. Wrap status messages in an element with `role="status"` (polite) or `role="alert"` (assertive). Dash does not do this automatically.

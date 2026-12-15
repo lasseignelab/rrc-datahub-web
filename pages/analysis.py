@@ -2034,6 +2034,23 @@ clientside_callback(
 )
 
 
+# Analytics: report each new plot (assets/analytics_events.js). Runs in the
+# browser with no outputs; datahubPlotShown does nothing unless the production
+# analytics tag is on.
+clientside_callback(
+    """
+    function(figure, dataset, genes) {
+        if (typeof window.datahubPlotShown === "function") {
+            window.datahubPlotShown(figure, dataset, genes);
+        }
+    }
+    """,
+    Input("expression-plot", "figure"),
+    State("dataset-selected", "data"),
+    State("gene-select", "value"),
+)
+
+
 # ---------------------------------------------------------------------------
 # Callback 1: filter inputs -> rebuild dataset table + update selected dataset
 # ---------------------------------------------------------------------------

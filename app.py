@@ -1,6 +1,7 @@
 import dash_bootstrap_components as dbc
 from dash import Dash, html, page_container
 
+from components.analytics import build_index_string
 from components.navbar import navbar
 
 app = Dash(
@@ -15,23 +16,9 @@ app = Dash(
     ],
 )
 
-app.index_string = """<!DOCTYPE html>
-<html lang="en">
-    <head>
-        {%metas%}
-        <title>{%title%}</title>
-        {%favicon%}
-        {%css%}
-    </head>
-    <body>
-        {%app_entry%}
-        <footer>
-            {%config%}
-            {%scripts%}
-            {%renderer%}
-        </footer>
-    </body>
-</html>"""
+# Page template with lang="en"; adds the Google Analytics tag only on the
+# production Render deploy (see components/analytics.py).
+app.index_string = build_index_string()
 
 app.layout = html.Div(
     [

@@ -6,6 +6,31 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-14
 
+### Merge `develop` (Heersink funding hotfix) into `feature/add-google-analytics`
+- Conflict in this changelog only: both sides kept.
+- (Agent: Claude Opus 5.5)
+
+### Custom Google Analytics events (branch `feature/add-google-analytics`)
+- `assets/analytics_events.js` (new): `window.datahubTrack(name, params)` pushes `{event, ...}` to `dataLayer` for a Tag Manager ID or calls `gtag("event", ...)` for a GA4 ID, and does nothing unless the production tag set `window.DATAHUB_ANALYTICS`. Empty values are dropped and strings capped at 100 characters (the GA4 limit).
+- Events: `plot_created` (dataset, plot type, gene count, gene for violin plots; sent once per new dataset/genes/plot type, not on filter-only redraws or message figures), `data_export` (CSV or PNG, with the same plot fields) and `chat_question` (no parameters; the question text is never sent).
+- `pages/analysis.py`: a no-output clientside callback on the plot figure calls `datahubPlotShown`. `assets/accessibility.js`: the PNG and CSV download handlers call `datahubTrackExport`. `assets/data_chat_input.js`: Enter on a non-empty question calls `datahubTrack("chat_question")`.
+- `components/analytics.py`: the head snippet sets `window.DATAHUB_ANALYTICS` to `gtm` or `gtag`.
+- `AGENTS.md`: new Analytics section listing the events and the Tag Manager setup (variables, Custom Event trigger, GA4 Event tag, GA4 custom dimensions).
+- `tests/test_analytics.py`: browser tests for off mode, Tag Manager and GA4 modes, plot de-duplication, export parameters, and that chat text is not sent. Checked by hand on the local database that the plot callback fires on the real Analysis page.
+- (Agent: Claude Opus 5.5)
+
+### Google Tag Manager container IDs accepted (branch `feature/add-google-analytics`)
+- The site's Google tag is a Tag Manager container (`GTM-…`), not a GA4 measurement ID (`G-…`). `components/analytics.py` now accepts either: `GTM-` IDs get Tag Manager's standard `<head>` snippet (which pushes the `gtm.js` start event that fires the container's page-load triggers; the `<noscript>` iframe is left out because Dash needs JavaScript), and `G-` IDs keep the gtag.js snippet. Other formats are still rejected before being written into the script.
+- `tests/test_analytics.py`, `.env.example`, `AGENTS.md`: updated for both ID types.
+- (Agent: Claude Opus 5.5)
+
+### Google Analytics on the production site only (branch `feature/add-google-analytics`)
+- `components/analytics.py` (new): adds the GA4 `gtag.js` tag to the page `<head>` only when `RENDER=true`, `RENDER_GIT_BRANCH=main` and `GA_MEASUREMENT_ID` holds a valid `G-` ID, so local runs, tests, CI and preview or develop deploys send nothing. The ID is checked against a pattern before it is written into the script tag. Page changes inside the app are counted by GA4's enhanced measurement (browser history events), so no callback was needed.
+- `app.py`: `app.index_string` now comes from `build_index_string()`, which keeps `lang="en"` and every Dash placeholder.
+- `.env.example`, `AGENTS.md`: document `GA_MEASUREMENT_ID` and where `lang="en"` now lives.
+- `tests/test_analytics.py` (new): on only when all three conditions hold, rejects non-GA4 IDs, tag inside `<head>`, template keeps `lang="en"` and the Dash placeholders, and the test app has no tag.
+- (Agent: Claude Opus 5.5)
+
 ### Heersink institutional support added to Funding (branch `hotfix/add-heersink-funding`)
 - `content/about/funding.md`: new paragraph acknowledging UAB Heersink School of Medicine Institutional Support, placed after the NIDDK/NIH grant and before the NIH disclaimer (which applies only to the NIH funding).
 - (Agent: Claude Opus 5.5)
