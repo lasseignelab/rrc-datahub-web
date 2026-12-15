@@ -158,7 +158,7 @@
             ((plotEl.layout || {}).annotations || []).length > 0;
         var label = heatmap
             ? "Heatmap of TPM expression for several genes by sample, with" +
-              " group, sex and age tracks. Description follows."
+              " group, sex, and age tracks. Description follows."
             : message
                 ? "No plot shown. The reason follows."
                 : "Violin plot of TPM expression by group. Description follows.";

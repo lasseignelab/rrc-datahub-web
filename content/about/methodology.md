@@ -3,7 +3,7 @@ Methods for additional data types will be added as they are released.
 
 #### Dataset selection
 
-Datasets were identified by searching NCBI's Gene Expression Omnibus (GEO)
+Datasets were identified by searching NCBI's Gene Expression Omnibus
 and PubMed for bulk RNA-seq datasets from mouse and human kidney in the
 context of PKD. Human datasets include kidney tissue, primary cells, cell
 lines, organoids, and iPSC-derived cells. All v0.2.0 datasets were sequenced
@@ -13,14 +13,14 @@ on Illumina platforms.
 
 Datasets were processed with the DataHub processing pipeline
 ([lasseignelab/rrc-datahub](https://github.com/lasseignelab/rrc-datahub)) on UAB's Cheaha high-performance
-computing cluster. Raw FASTQ files were downloaded from the European
-Nucleotide Archive (ENA), which mirrors the SRA, and verified against their
+computing (HPC) cluster. Raw FASTQ files were downloaded from the European
+Nucleotide Archive, which mirrors the SRA, and verified against their
 MD5 checksums. Reads were processed with
 [nf-core/rnaseq](https://nf-co.re/rnaseq) v3.25.0: aligned with STAR to the
 GRCm39 mouse reference genome (primary assembly) with GENCODE release M37
 annotation, or the GRCh38 human reference genome (primary assembly) with
-GENCODE release 50 annotation, and quantified with Salmon. Gene-level transcripts per million
-(TPM) values were taken from the merged Salmon output.
+GENCODE release 50 annotation, and quantified with Salmon. Gene-level TPM
+values were taken from the merged Salmon output.
 
 nf-core/rnaseq results are not fully reproducible between runs, so the
 processed outputs for each release are archived on Zenodo (v0.2.0:
@@ -50,9 +50,9 @@ type, sex, age, underlying variant, genotype, strain, tissue, and treatment):
 - Only RNA-seq runs were kept; for example, miRNA-seq runs in PRJNA342113
   were excluded.
 
-#### Quality control
+#### Quality control (QC)
 
-Quality-control (QC) metrics, including read counts and alignment rates, were
+QC metrics, including read counts and alignment rates, were
 compiled for each dataset with MultiQC. No datasets or samples were excluded
 based on QC; the metrics are compiled so users can apply their own filters.
 QC metrics are not yet available in the DataHub interface (see Future

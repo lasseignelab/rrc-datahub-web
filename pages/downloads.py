@@ -46,7 +46,8 @@ def _datasets_section() -> html.Section:
                         f"{DATASET_COUNT} publicly available mouse and "
                         "human bulk RNA-seq datasets"
                     ),
-                    f" ({SAMPLE_COUNT} samples) from the NCBI Sequence Read "
+                    f" ({SAMPLE_COUNT} samples) from the National Center for "
+                    "Biotechnology Information (NCBI) Sequence Read "
                     "Archive (SRA). Each dataset is identified by its "
                     "BioProject accession.",
                 ]

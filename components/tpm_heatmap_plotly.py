@@ -720,11 +720,13 @@ def _stats_subtitle(
 
 
 def join_and(items: Sequence[str]) -> str:
-    """Join words as "A", "A and B" or "A, B and C"."""
+    """Join words as "A", "A and B" or "A, B, and C"."""
     items = list(items)
     if len(items) <= 1:
         return "".join(items)
-    return f"{', '.join(items[:-1])} and {items[-1]}"
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return f"{', '.join(items[:-1])}, and {items[-1]}"
 
 
 def _gene_stat_lines(
