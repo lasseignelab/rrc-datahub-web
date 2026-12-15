@@ -1025,6 +1025,7 @@ def test_combined_runs_note_explains_samples_with_several_runs(monkeypatch):
     monkeypatch.setattr(analysis, "_count_combined_samples", counts.get)
 
     every = analysis.update_combined_runs_note("PRJNA1")
+    assert not isinstance(every, list)
     assert _note_text(every) == (
         "Each sample in this dataset was sequenced in more than one run; runs"
         " are combined into one value per sample (see Research methodology)."
