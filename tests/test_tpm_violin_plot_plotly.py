@@ -1,13 +1,21 @@
 """Tests for components/tpm_violin_plot_plotly.py: automatic stats tests."""
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
+from dash import Dash, dcc, html
+from dash.testing.wait import until
+from selenium.webdriver.common.action_chains import ActionChains
 
 from components.tpm_violin_plot_plotly import (
     plot_tpm_violin_plotly,
     select_stat_test,
     stat_result,
 )
+
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+FIRST_POINT = "#expression-plot .scatterlayer .point"
 
 
 def _title(fig):
@@ -120,3 +128,77 @@ def test_stat_result_identical_values_not_computable():
     name, pval = stat_result(data, "genotype", "TPM", ["A", "B", "C"])
     assert name == "Kruskal-Wallis"
     assert pval is None
+
+
+# --- Hover tooltip (assets/plot_tooltip.js) ----------------------------------
+
+
+def test_hover_tooltip_is_not_cut_off_on_a_narrow_plot(dash_duo):
+    """On a plot as narrow as at 400% zoom, the hover text is all readable.
+
+    A violin shows its group's summary; a point shows only its own value.
+
+    Plotly's own labels do not wrap, so the plot's edges cut them off. Uses a
+    small app with the real assets, since CI has no database to draw from.
+    """
+    groups = ["BICC1_KO; HEK293T", "HEK293T; empty vector control", "HEK293T; WT"]
+    # The same values in every group, so each violin spans the plot's middle.
+    data = pd.DataFrame(
+        {"genotype": groups * 5, "TPM": [10.0 + i for i in range(5) for _ in groups]}
+    )
+    fig = plot_tpm_violin_plotly(data, group_col="genotype", group_order=groups)
+    app = Dash(__name__, assets_folder=str(ASSETS_DIR))
+    app.layout = html.Div(
+        html.Div(dcc.Graph(id="expression-plot", figure=fig), id="plot-container"),
+        style={"width": "176px"},
+    )
+    dash_duo.start_server(app)
+    dash_duo.wait_for_element("#expression-plot .violinlayer path")
+    # plot_reflow.js redraws in the narrow layout, which hides the tooltip.
+    until(
+        lambda: dash_duo.driver.execute_script(
+            "const plot = document.querySelector('#expression-plot .js-plotly-plot');"
+            "return plot.layout.meta === 'reflow-narrow' && !plot._reflowBusy;"
+        ),
+        timeout=10,
+    )
+
+    def tooltip_text(selector="#expression-plot .nsewdrag"):
+        # The middle of the plot area is the second group's violin.
+        target = dash_duo.find_element(selector)
+        ActionChains(dash_duo.driver).move_to_element(target).move_by_offset(
+            1, 1
+        ).perform()
+        return dash_duo.driver.execute_script(
+            "const tip = document.getElementById('plot-tooltip');"
+            "return tip && !tip.hidden ? tip.innerText : '';"
+        )
+
+    until(tooltip_text, timeout=10)
+    lines = tooltip_text().splitlines()
+    # The axis shows numbers at this width, so the name keeps its number.
+    assert lines[0] == "2. HEK293T; empty vector control (n=5)"
+    assert lines[1] == "log10(TPM + 1.0)"
+    # TPM 10 to 14 in each group: log10(15), log10(13) and log10(11).
+    assert "Max: 1.1761" in lines
+    assert "Median: 1.1139" in lines
+    assert "Min: 1.0414" in lines
+    fits, plotly_label = dash_duo.driver.execute_script("""
+        const tip = document.getElementById('plot-tooltip');
+        const box = tip.getBoundingClientRect();
+        return [
+            box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth &&
+                box.bottom <= window.innerHeight &&
+                tip.scrollWidth <= tip.clientWidth,
+            getComputedStyle(document.querySelector('.hoverlayer')).display,
+        ];
+        """)
+    assert fits, "The tooltip runs past the window's edges"
+    assert plotly_label == "none"
+
+    # The first point drawn is the first sample of group 1: log10(10 + 1).
+    until(lambda: "Median" not in tooltip_text(FIRST_POINT), timeout=10)
+    assert tooltip_text(FIRST_POINT).splitlines() == [
+        "1. BICC1_KO; HEK293T (n=5)",
+        "log10(TPM + 1.0): 1.0414",
+    ]
