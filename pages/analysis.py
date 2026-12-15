@@ -2421,6 +2421,11 @@ def _pasted_genes_not_added_report(not_in_dataset, unknown):
 
 @callback(
     Output("gene-select", "value"),
+    # Sent with the value, not left to update_gene_search: Dash 4's dropdown
+    # drops a value that is not among its options, so when this value
+    # reached the browser before update_gene_search's options, the URL genes
+    # were removed again and the first plot drew nothing.
+    Output("gene-select", "options", allow_duplicate=True),
     Output("group-select", "options"),
     Output("group-select", "value"),
     Output("plot-sample-type-select", "options"),
@@ -2434,6 +2439,7 @@ def _pasted_genes_not_added_report(not_in_dataset, unknown):
     State("gene-select", "value"),
     State("url", "search"),
     State("url-gene-applied", "data"),
+    prevent_initial_call="initial_duplicate",
 )
 def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     """Reset group, sample type, sex, and age selections when the dataset
@@ -2449,7 +2455,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     """
 
     if not bioproject:
-        return [], [], [], [], [], [], [], [], [], url_gene_applied
+        return [], no_update, [], [], [], [], [], [], [], [], url_gene_applied
 
     genotypes = _get_genotypes(bioproject)
     sample_types = _get_sample_types_for_dataset(bioproject)
@@ -2471,6 +2477,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
 
     return (
         default_genes,
+        [{"label": gene, "value": gene} for gene in default_genes],
         [{"label": g, "value": g} for g in genotypes],
         genotypes,
         [{"label": _readable_sample_type(st), "value": st} for st in sample_types],

@@ -759,6 +759,29 @@ def test_url_genes_still_preselected(monkeypatch):
     assert genes == ["Pkd1", "Pkd2"]
 
 
+@pytest.mark.parametrize(
+    "current, url, applied",
+    [
+        ([], "?gene=Pkd1,Pkd2", False),  # first load from a link
+        (["Pkd1", "Pkd2"], "", True),  # later dataset change
+    ],
+)
+def test_selected_genes_sent_with_matching_options(monkeypatch, current, url, applied):
+    """The gene value and options go out together.
+
+    Dash 4's dropdown drops a value missing from its options; when the value
+    arrived before update_gene_search's options, the first load from a
+    ?gene= link selected nothing and plotted nothing.
+    """
+    _stub_selector_queries(monkeypatch)
+    monkeypatch.setattr(
+        analysis, "_resolve_url_genes", lambda url, bp=None: ["Pkd1", "Pkd2"]
+    )
+    genes, options, *_ = analysis.update_selectors("PRJNA1", current, url, applied)
+    assert genes == ["Pkd1", "Pkd2"]
+    assert [option["value"] for option in options] == genes
+
+
 def test_url_genes_use_the_spelling_of_the_selected_dataset(monkeypatch):
     """A link with mouse casing ("pkd1", "Pkd2") opens a human dataset with
     the human genes selected, instead of dropping them."""

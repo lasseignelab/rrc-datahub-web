@@ -10,7 +10,14 @@ A log of changes made by AI agents in this project, newest first.
 - `pages/analysis.py`: `_url_gene_candidates` already took comma lists and repeated `?gene=` parameters; it now splits with `_split_gene_list`, the same splitter as a list pasted into the gene search box, so commas, semicolons and spaces (`?gene=Pkd1+Pkd2`, `?gene=Pkd1%20Pkd2`, `?gene=Pkd1;Pkd2`) all work, and a name repeated in another casing is kept once.
 - `tests/test_analysis.py`: parametrized test covering each separator, mixed separators with repeated parameters, empty entries, and casing duplicates.
 - Checked in a browser on the local database: each form selects the genes and draws the heatmap.
-- Not changed: on the first page load after the server starts, a `?gene=` URL selects the genes but draws no plot; reloading the same URL plots it. This happens with a single gene and with the old comma form too.
+- (Agent: Claude Opus 5.5)
+
+### Analysis page plots `?gene=` links on the first load (branch `feature/multiple-url-genes`)
+- Problem: opening an Analysis link with `?gene=` often showed the genes in Gene selection but no plot ("Type a gene name…"), usually on the first load after the server started; reloading plotted it. Logging the callbacks showed `update_selectors` returned the URL genes, yet the one `update_plot` call that followed got an empty gene list.
+- Cause: on load, `update_selectors` sets the gene dropdown's value and `update_gene_search` sets its options, as separate requests. Dash 4's dropdown drops a value that is not among its options, so when the value arrived first the browser cleared it, and the plot ran with no genes.
+- `pages/analysis.py`: `update_selectors` now also sends the gene options (the genes it selects) with the value (`allow_duplicate`, `prevent_initial_call="initial_duplicate"`), so the value never arrives without its options.
+- `tests/test_analysis.py`: the value and options are returned together, on first load from a link and on a later dataset change.
+- Checked on six cold starts of the local app: `?gene=Pkd2` and `?gene=Pkd1+Pkd2` plotted on the first load every time, with no browser console errors (before the fix, three of four cold starts failed).
 - (Agent: Claude Opus 5.5)
 
 ### About page wording: abbreviations, American spelling, Oxford commas (branch `feature/improve-about-page`)
