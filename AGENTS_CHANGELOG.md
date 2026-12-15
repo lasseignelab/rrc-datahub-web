@@ -6,6 +6,13 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-15
 
+### Analysis page `?gene=` accepts any gene list separator (branch `feature/multiple-url-genes`)
+- `pages/analysis.py`: `_url_gene_candidates` already took comma lists and repeated `?gene=` parameters; it now splits with `_split_gene_list`, the same splitter as a list pasted into the gene search box, so commas, semicolons and spaces (`?gene=Pkd1+Pkd2`, `?gene=Pkd1%20Pkd2`, `?gene=Pkd1;Pkd2`) all work, and a name repeated in another casing is kept once.
+- `tests/test_analysis.py`: parametrized test covering each separator, mixed separators with repeated parameters, empty entries, and casing duplicates.
+- Checked in a browser on the local database: each form selects the genes and draws the heatmap.
+- Not changed: on the first page load after the server starts, a `?gene=` URL selects the genes but draws no plot; reloading the same URL plots it. This happens with a single gene and with the old comma form too.
+- (Agent: Claude Opus 5.5)
+
 ### About page wording: abbreviations, American spelling, Oxford commas (branch `feature/improve-about-page`)
 - Abbreviations: NCBI spelled out at first use on the About page (`content/about/datasets.md`) and on the Downloads page (`pages/downloads.py`); HPC introduced and TPM no longer re-introduced in `methodology.md`; GEO and ENA abbreviations removed because they were never used (`methodology.md`, `limitations.md`); heading is now "Quality control (QC)" and later mentions use QC (`methodology.md`, `future-directions.md`).
 - `acknowledgments.md`: "UAB/CHOP PKD group" is now "UAB/Children's Hospital PKD group". CHOP here means Children's Hospital, not Children's Hospital of Philadelphia; the abbreviation is dropped because it was used only once.

@@ -1,5 +1,6 @@
 """Tests for the Analysis page's chat-link handling (pages/analysis.py)."""
 
+import pytest
 from dash import no_update
 
 from app import app  # noqa: F401  # registers pages before pages.analysis is imported
@@ -230,7 +231,7 @@ def _heatmap_rows(n_per_group=6, genes=("Pkd1", "Lcn2", "Kap")):
 
 
 def test_url_gene_candidates_accepts_lists_and_repeats():
-    """?gene= takes one gene, a comma list, or repeats; order kept, no dupes."""
+    """?gene= takes one gene, a list, or repeats; order kept, no dupes."""
     assert analysis._url_gene_candidates("?gene=Pkd1") == ["Pkd1"]
     assert analysis._url_gene_candidates("?gene=Pkd1,%20Pkd2&gene=Lcn2&gene=Pkd1") == [
         "Pkd1",
@@ -239,6 +240,24 @@ def test_url_gene_candidates_accepts_lists_and_repeats():
     ]
     assert analysis._url_gene_candidates("") == []
     assert analysis._url_gene_candidates("?datasets=PRJNA1") == []
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "?gene=Pkd1,Pkd2,Lcn2",
+        "?gene=Pkd1;Pkd2;Lcn2",
+        "?gene=Pkd1+Pkd2+Lcn2",
+        "?gene=Pkd1%20Pkd2%20Lcn2",
+        "?gene=Pkd1%2C%20Pkd2%3B%20Lcn2",
+        "?gene=Pkd1&gene=Pkd2;Lcn2",
+        "?gene=Pkd1,,Pkd2,%20,Lcn2,",
+        "?gene=Pkd1,pkd1,Pkd2,PKD1,Lcn2",
+    ],
+)
+def test_url_gene_candidates_accepts_every_list_separator(query):
+    """?gene= splits on commas, semicolons and spaces, like a pasted list."""
+    assert analysis._url_gene_candidates(query) == ["Pkd1", "Pkd2", "Lcn2"]
 
 
 def test_as_gene_list_handles_string_list_and_empty():
@@ -951,9 +970,7 @@ def test_pasted_genes_outside_the_dataset_are_not_added(monkeypatch):
 def test_pasted_list_reports_dataset_misses_apart_from_unknown_names(monkeypatch):
     """Real genes missing from the dataset are listed apart from non-genes."""
     _stub_gene_table(monkeypatch, ["Pkd1", "Umod"], dataset_genes=["Pkd1"])
-    value, search, status = analysis.add_pasted_genes(
-        "Pkd1 umod AppApoe", "PRJNA1", []
-    )
+    value, search, status = analysis.add_pasted_genes("Pkd1 umod AppApoe", "PRJNA1", [])
     assert value == ["Pkd1"]
     assert search == ""
     assert status == (

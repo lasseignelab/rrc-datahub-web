@@ -553,16 +553,14 @@ def _genes_in_dataset(genes: list[str], bioproject: str | None) -> list[str]:
 def _url_gene_candidates(url_search: str | None) -> list[str]:
     """Return the gene names written in an Analysis URL, in order, deduplicated.
 
-    Accepts ?gene=Pkd1, ?gene=Pkd1,Pkd2 and repeated ?gene= parameters.
+    Accepts one gene (?gene=Pkd1), a list separated by commas, semicolons
+    or spaces (?gene=Pkd1,Pkd2, ?gene=Pkd1;Pkd2, ?gene=Pkd1+Pkd2 or
+    ?gene=Pkd1%20Pkd2), and repeated parameters (?gene=Pkd1&gene=Pkd2), the
+    same separators the gene search box accepts for a pasted list. Names
+    repeated in any casing are kept once.
     """
     params = parse_qs((url_search or "").lstrip("?"))
-    names = [
-        name.strip()
-        for raw in params.get("gene", [])
-        for name in raw.split(",")
-        if name.strip()
-    ]
-    return list(dict.fromkeys(names))
+    return _split_gene_list(" ".join(params.get("gene", [])))
 
 
 def _resolve_url_genes(
