@@ -626,7 +626,7 @@ def test_dropping_can_be_turned_off():
     assert len(_heatmaps(fig)) == 3
 
 
-# --- Hover tooltip (assets/heatmap_tooltip.js) -------------------------------
+# --- Hover tooltip (assets/plot_tooltip.js) -------------------------------
 
 
 def test_hover_tooltip_is_not_cut_off_on_a_narrow_plot(dash_duo):
@@ -669,7 +669,7 @@ def test_hover_tooltip_is_not_cut_off_on_a_narrow_plot(dash_duo):
             3, 3
         ).perform()
         return dash_duo.driver.execute_script(
-            "const tip = document.getElementById('heatmap-tooltip');"
+            "const tip = document.getElementById('plot-tooltip');"
             "return tip && !tip.hidden ? tip.innerText : '';"
         )
 
@@ -679,7 +679,7 @@ def test_hover_tooltip_is_not_cut_off_on_a_narrow_plot(dash_duo):
     assert lines[1].startswith("Sample: SRR")
     assert "BH-adjusted p=" in lines[-1]
     fits, plotly_label = dash_duo.driver.execute_script("""
-        const tip = document.getElementById('heatmap-tooltip');
+        const tip = document.getElementById('plot-tooltip');
         const box = tip.getBoundingClientRect();
         return [
             box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth &&
@@ -693,5 +693,5 @@ def test_hover_tooltip_is_not_cut_off_on_a_narrow_plot(dash_duo):
 
     ActionChains(dash_duo.driver).send_keys(Keys.ESCAPE).perform()
     assert dash_duo.driver.execute_script(
-        "return document.getElementById('heatmap-tooltip').hidden;"
+        "return document.getElementById('plot-tooltip').hidden;"
     )

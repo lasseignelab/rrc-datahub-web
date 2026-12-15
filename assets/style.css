@@ -2294,14 +2294,14 @@ textarea.data-chat-input:focus-visible {
   aspect-ratio: auto;
 }
 
-/* Heatmap hover details (assets/heatmap_tooltip.js). Plotly's own label is
-   hidden because it cannot wrap and was cut off on narrow plots and at 400%
-   zoom; this box wraps and stays inside the window (WCAG 1.4.10). */
-#plot-container.plot-heatmap .hoverlayer {
+/* Plot hover details (assets/plot_tooltip.js). Plotly's own labels are
+   hidden because they cannot wrap and were cut off on narrow plots and at
+   400% zoom; this box wraps and stays inside the window (WCAG 1.4.10). */
+#plot-container .hoverlayer {
   display: none;
 }
 
-#heatmap-tooltip {
+#plot-tooltip {
   position: fixed;
   z-index: 90; /* below the sticky navbar (100) */
   box-sizing: border-box;
@@ -2312,16 +2312,16 @@ textarea.data-chat-input:focus-visible {
   color: #fff;
   font: 13px/1.35 Arial, sans-serif;
   overflow-wrap: anywhere;
-  pointer-events: none; /* never blocks the cells underneath */
+  pointer-events: none; /* never blocks the plot underneath */
 }
 
-#heatmap-tooltip[hidden] {
+#plot-tooltip[hidden] {
   display: none;
 }
 
 @media (max-width: 575px) {
-  #heatmap-tooltip {
-    font-size: 11px; /* matches the narrow heatmap's text */
+  #plot-tooltip {
+    font-size: 11px; /* matches the narrow plots' text */
   }
 }
 
