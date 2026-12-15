@@ -12,6 +12,4 @@ For questions about the DataHub, email
 - **Elizabeth Okunbor**, Research Assistant — Developer (web application)
 
 With support from the other members of the
-[Lasseigne Lab](https://www.lasseigne.org/), Department of Cell,
-Developmental and Integrative Biology, Heersink School of Medicine, University
-of Alabama at Birmingham.
+[Lasseigne](https://www.lasseigne.org/) and Mrug labs.

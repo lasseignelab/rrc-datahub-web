@@ -79,7 +79,7 @@ _MAX_HEATMAP_GENES = 50
 _NO_GENES_MESSAGE = "Type a gene name in Gene selection to plot it."
 # Shown in place of the plot when a plot filter has nothing selected.
 _NO_FILTER_VALUES_MESSAGE = (
-    "Select at least one group, sample type, sex and age to plot."
+    "Select at least one group, sample type, sex, and age to plot."
 )
 # Graph size for the violin plot; the heatmap sets its own height.
 _VIOLIN_GRAPH_STYLE = {"width": "100%", "minHeight": "450px"}
@@ -1550,7 +1550,7 @@ def create_plot_selection_row():
                         html.Small(
                             "Type a gene name and press Enter or pick it from "
                             "the list, or paste a list separated by spaces, "
-                            "commas or line breaks. One gene shows a violin "
+                            "commas, or line breaks. One gene shows a violin "
                             "plot; 2 to "
                             f"{_MAX_HEATMAP_GENES} genes show a heatmap.",
                             id="gene-select-help",
@@ -1703,7 +1703,7 @@ def create_plot_options_row():
                             **{"aria-labelledby": "heatmap-tracks-label"},
                         ),
                         html.Small(
-                            "Group is always shown. Untick a track to leave "
+                            "Group is always shown. Uncheck a track to leave "
                             "it off the heatmap.",
                             id="heatmap-tracks-help",
                             className="text-muted d-block mt-2",
@@ -2806,7 +2806,7 @@ def _heatmap_caption(
         f" {_plural(n_samples, 'sample')} from {_plural(n_groups, 'group')}:"
         f" {groups}.",
         "Samples are split by group and clustered within each group; genes"
-        " are clustered. Colour tracks above the heatmap show each sample's"
+        " are clustered. Color tracks above the heatmap show each sample's"
         f" {join_and([_HEATMAP_LABELS[c].lower() for c in shown])}.",
     ]
     if len(hidden) == 1:
