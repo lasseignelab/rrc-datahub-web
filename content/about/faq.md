@@ -18,16 +18,18 @@ You can also download the data behind any plot as CSV from the Analysis page.
 
 - **TPM (transcripts per million):** expression normalized for gene length
   and sequencing depth, so values within a sample are comparable across genes.
-- **log₁₀(TPM + 1):** the scale used in plots. Adding 1 keeps unexpressed
-  genes (TPM = 0) on the plot at 0.
+- **log₁₀(TPM + 1):** the scale used in violin plots. Adding 1 keeps
+  unexpressed genes (TPM = 0) on the plot at 0. Heatmaps use log₂(TPM + 1)
+  instead, converted to z-scores (see Heatmap).
 - **BioProject:** the NCBI accession grouping all samples from one study.
 - **Group:** the experimental condition (genotype, treatment, or both) that
   samples are plotted by.
 - **Underlying variant:** the PKD-related gene variant modeled in a dataset.
 - **Violin plot:** a plot that shows the full distribution of values in each
   group. Wider sections mean more samples at that expression level.
-- **Heatmap:** a grid of genes (rows) by samples (columns), colored by each
-  gene's expression relative to its own average (z-score).
+- **Heatmap:** a grid of genes (rows) by samples (columns), colored by
+  z-score: how many standard deviations a sample's log₂(TPM + 1) is above or
+  below that gene's average across the plotted samples.
 - **iPSC-derived:** cells or tissue grown in the lab from induced
   pluripotent stem cells (iPSCs).
 - **Not provided:** the depositor did not supply this value, or it was

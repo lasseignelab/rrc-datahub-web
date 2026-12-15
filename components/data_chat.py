@@ -40,7 +40,7 @@ from components.chat_assistant import answer_question
 
 logger = logging.getLogger(__name__)
 
-EXAMPLE_QUESTION = "e.g. Which datasets include female mice?"
+EXAMPLE_QUESTION = 'e.g. "Which datasets include female mice?"'
 ERROR_REPLY = "Sorry, the data assistant hit an error. Please try again."
 SEARCHING_MESSAGE = "Searching the data, this can take a few seconds…"
 
