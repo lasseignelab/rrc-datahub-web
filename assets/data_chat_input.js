@@ -69,6 +69,10 @@
         if (clientside && clientside.set_props) {
             clientside.set_props(SEND_STORE_ID, {data: Date.now()});
             shrinkWhenCleared(field);
+            // Count the question, never its text (assets/analytics_events.js).
+            if (field.value.trim() && typeof window.datahubTrack === "function") {
+                window.datahubTrack("chat_question");
+            }
         }
     });
 

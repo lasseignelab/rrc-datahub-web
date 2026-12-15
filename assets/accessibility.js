@@ -268,6 +268,9 @@
             height = 900;
             scale = 2;
         }
+        if (typeof window.datahubTrackExport === "function") {
+            window.datahubTrackExport("png");
+        }
         window.Plotly.toImage(figure, {
             format: "png",
             width: width,
@@ -329,5 +332,8 @@
         a.href = url;
         a.click();
         URL.revokeObjectURL(url);
+        if (typeof window.datahubTrackExport === "function") {
+            window.datahubTrackExport("csv");
+        }
     });
 }());
