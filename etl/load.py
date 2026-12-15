@@ -13,7 +13,7 @@ from psycopg2.extras import NumericRange, execute_values
 from sqlalchemy import text
 
 from db.connection import SessionLocal, get_engine
-from db.models import Dataset, Gene, Sample, SampleGene
+from db.models import RUN_SEPARATOR, Dataset, Gene, Sample, SampleGene
 
 load_dotenv()
 
@@ -21,10 +21,6 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger(__name__)
 
 _NUMERIC_NULLS = {"Not applicable", "", "Not provided"}
-
-# Separates the values of a sample's runs in one column. Not a comma, because
-# the run accessions are shown in tables that are downloaded as CSV.
-_RUN_SEPARATOR = "; "
 
 # How the metadata of a sample's runs is combined. Any column not listed here
 # describes the sample or its library, so it must be the same for every run.
@@ -111,7 +107,7 @@ def _combine_runs(runs: list[dict[str, str]]) -> dict[str, str]:
             complete = len(known) == len(values)
             combined[column] = str(sum(map(int, known))) if complete else ""
         elif column in _JOINED_COLUMNS:
-            combined[column] = _RUN_SEPARATOR.join(values)
+            combined[column] = RUN_SEPARATOR.join(values)
         elif column in _EARLIEST_COLUMNS:
             combined[column] = min(known, default="")
         elif column == "avg_length":
@@ -234,7 +230,7 @@ def load_samples(staging: Path | None = None) -> int:
         existing_runs = {
             run
             for (joined,) in session.query(Sample.run).all()
-            for run in joined.split(_RUN_SEPARATOR)
+            for run in joined.split(RUN_SEPARATOR)
         }
         multi_run = 0
 
@@ -424,7 +420,7 @@ def load_tpm(staging: Path | None = None) -> int:
         run_to_sid: dict[str, int] = {
             run: sid
             for joined, sid in session.query(Sample.run, Sample.id).all()
-            for run in joined.split(_RUN_SEPARATOR)
+            for run in joined.split(RUN_SEPARATOR)
         }
         gene_str_to_id: dict[str, int] = {
             gid: dbid for gid, dbid in session.query(Gene.gene_id, Gene.id).all()

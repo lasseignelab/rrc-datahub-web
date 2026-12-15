@@ -48,7 +48,7 @@ from components.tpm_violin_plot_plotly import (
     stat_summary,
 )
 from db.connection import SessionLocal
-from db.models import Dataset, Gene, Sample, SampleGene
+from db.models import RUN_SEPARATOR, Dataset, Gene, Sample, SampleGene
 
 dash.register_page(
     __name__,
@@ -1978,6 +1978,11 @@ layout = html.Div(
                                     id="table-container",
                                     style={"display": "none"},
                                 ),
+                                # Below both views, because the plot and the
+                                # table list the combined run accessions.
+                                # role=status so it is announced when the
+                                # dataset changes.
+                                html.Div(id="combined-runs-note", role="status"),
                             ],
                             className="section-card",
                         ),
@@ -2482,6 +2487,53 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
         age_range_opts,
         [opt["value"] for opt in age_range_opts],
         gene_applied,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Callback 4b: dataset -> note when its samples combine several runs
+# ---------------------------------------------------------------------------
+
+
+def _count_combined_samples(bioproject: str) -> tuple[int, int]:
+    """Return (samples combined from several runs, all samples) in a dataset."""
+    session = SessionLocal()
+    try:
+        runs = (
+            session.query(Sample.run)
+            .join(Dataset, Dataset.id == Sample.dataset_id)
+            .filter(Dataset.bioproject == bioproject)
+            .all()
+        )
+    finally:
+        session.close()
+    return sum(RUN_SEPARATOR in run for (run,) in runs), len(runs)
+
+
+@callback(
+    Output("combined-runs-note", "children"),
+    Input("dataset-selected", "data"),
+)
+def update_combined_runs_note(bioproject):
+    """Explain why samples list several run accessions, when any do."""
+    if not bioproject:
+        return []
+    combined, total = _count_combined_samples(bioproject)
+    if not combined:
+        return []
+    subject = (
+        "Each sample in this dataset was"
+        if combined == total
+        else f"{combined} of the {total} samples in this dataset were"
+    )
+    return html.P(
+        [
+            f"{subject} sequenced in more than one run; runs are combined into"
+            " one value per sample (see ",
+            html.A("Research methodology", href="/about#methodology"),
+            ").",
+        ],
+        className="plot-caption",
     )
 
 

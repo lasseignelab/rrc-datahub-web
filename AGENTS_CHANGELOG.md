@@ -12,6 +12,7 @@ A log of changes made by AI agents in this project, newest first.
 - `migrations/versions/d4e5f6a7b8c9_*.py` (new), `db/models.py`: `run`, `run_hash` and `read_hash` widened to text. No page queries changed: counts, plots, tests, CSV and chat all read the `sample` table.
 - `config.py`: SAMPLE_COUNT 458 -> 397 (148 human, 249 mouse); same in `content/about/datasets.md` and the Samples (n) column of `content/downloads/datasets.md`. The v0.2.0 entry in `release-history.md` is unchanged. VERSION not bumped.
 - `content/about/limitations.md`: run-counting limitation removed. `methodology.md`: how runs are combined. `components/chat_assistant.py`: prompt says a sample is a biological sample.
+- `pages/analysis.py`: a note below the plot and table, linking to Research methodology, when the selected dataset has samples combined from several runs (read from the database, so future datasets are covered). The run separator is now `RUN_SEPARATOR` in `db/models.py`, shared with `etl/load.py`. Test in `tests/test_analysis.py`.
 - `tests/test_load.py` (new); `tests/test_downloads.py`: Samples (n) must add up to SAMPLE_COUNT.
 - Checked with a full load into a scratch PostgreSQL database: 397 samples (61 combined), stored TPM matches the source files, pytest passes (259). Not run: MegaLinter, pa11y.
 - Deploy: `alembic upgrade head`, then `python -m etl.load` (a reload is required), then copy the database to Render.

@@ -18,6 +18,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import NUMRANGE
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+# Joins the run accessions of a sample sequenced in several runs (Sample.run).
+# Not a comma, because the accessions are shown in tables downloaded as CSV.
+RUN_SEPARATOR = "; "
+
 
 class Base(DeclarativeBase):
     """Shared declarative base for all ORM models."""

@@ -1012,3 +1012,25 @@ def test_like_prefix_escapes_wildcards():
     assert analysis._like_prefix("pkd") == "pkd%"
     assert analysis._like_prefix("a_b%c") == "a\\_b\\%c%"
     assert analysis._like_prefix("x\\y") == "x\\\\y%"
+
+
+def _note_text(note):
+    """Join the text of the combined-runs note, including its link."""
+    return "".join(getattr(part, "children", part) for part in note.children)
+
+
+def test_combined_runs_note_explains_samples_with_several_runs(monkeypatch):
+    """The note appears only for datasets whose samples combine runs."""
+    counts = {"PRJNA1": (6, 6), "PRJNA2": (2, 6), "PRJNA3": (0, 6)}
+    monkeypatch.setattr(analysis, "_count_combined_samples", counts.get)
+
+    every = analysis.update_combined_runs_note("PRJNA1")
+    assert _note_text(every) == (
+        "Each sample in this dataset was sequenced in more than one run; runs"
+        " are combined into one value per sample (see Research methodology)."
+    )
+    assert every.children[1].href == "/about#methodology"
+    some = analysis.update_combined_runs_note("PRJNA2")
+    assert _note_text(some).startswith("2 of the 6 samples in this dataset were")
+    assert analysis.update_combined_runs_note("PRJNA3") == []
+    assert analysis.update_combined_runs_note(None) == []
