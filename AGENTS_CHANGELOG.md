@@ -4,6 +4,20 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-15
+
+### About page wording: abbreviations, American spelling, Oxford commas (branch `feature/improve-about-page`)
+- Abbreviations: NCBI spelled out at first use on the About page (`content/about/datasets.md`) and on the Downloads page (`pages/downloads.py`); HPC introduced and TPM no longer re-introduced in `methodology.md`; GEO and ENA abbreviations removed because they were never used (`methodology.md`, `limitations.md`); heading is now "Quality control (QC)" and later mentions use QC (`methodology.md`, `future-directions.md`).
+- `acknowledgments.md`: "UAB/CHOP PKD group" is now "UAB/Children's Hospital PKD group". CHOP here means Children's Hospital, not Children's Hospital of Philadelphia; the abbreviation is dropped because it was used only once.
+- `content/about/contact.md`: support line now credits the Lasseigne and Mrug labs (the rest of IDAR); the department, school, and university affiliation was removed from it. The Lasseigne Lab link is kept.
+- Left unchanged on purpose: the UAB IT-Research Computing acknowledgment (their recommended wording) and the publisher name in the suggested citation (`how-to-cite.md`).
+- `content/about/faq.md`: the glossary said log10(TPM + 1) is the scale used in plots, but only violin plots use it. It now says heatmaps use log2(TPM + 1) converted to z-scores, and the Heatmap entry defines the z-score.
+- Example chat question is in quotation marks on the Home page (`components/data_chat.py`) and in `user-guide.md`.
+- User-visible British spellings ("colour", "tick"/"untick") and missing serial commas fixed in the About copy, `pages/analysis.py`, and `assets/accessibility.js`; `join_and()` in `components/tpm_heatmap_plotly.py` now adds the serial comma for 3 or more items (with a test). Code comments were left as they are.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-14
 
 ### Merge `develop` (Heersink funding hotfix) into `feature/add-google-analytics`

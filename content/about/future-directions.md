@@ -4,7 +4,7 @@ Planned additions, roughly in priority order:
   ingestion.
 - **Cross-dataset comparisons** to view a gene across several datasets at
   once.
-- **Quality-control (QC) filtering** to include or exclude datasets and samples
+- **QC filtering** to include or exclude datasets and samples
   based on QC metrics.
 - **Transfer learning** approaches, for example to relate findings across
   species.

@@ -17,6 +17,7 @@ from components.tpm_heatmap_plotly import (
     encode_track,
     gene_stats,
     informative_annotations,
+    join_and,
     min_attainable_p,
     order_columns,
     ordered_palette,
@@ -450,6 +451,20 @@ def test_min_attainable_p(sizes, expected):
         assert result is None
     else:
         assert result is not None and np.isclose(result, expected)
+
+
+@pytest.mark.parametrize(
+    "items, expected",
+    [
+        ([], ""),
+        (["A"], "A"),
+        (["A", "B"], "A and B"),
+        (["A", "B", "C"], "A, B, and C"),
+    ],
+)
+def test_join_and_uses_serial_comma(items, expected):
+    """Three or more items get a comma before "and"; two do not."""
+    assert join_and(items) == expected
 
 
 def test_stars_mark_only_the_different_gene():
