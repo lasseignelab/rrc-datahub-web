@@ -4,6 +4,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-15
+
+### Data chat finds human genes whose mouse symbol differs only in case (branch `feature/fix-chat-gene-case`)
+- Problem: on Render the chat said VCAM1 had no human expression, while locally it answered. `db/gene_search.py` `resolve_gene` matched case-insensitively through `{name.lower(): name}` built from a set, so human `VCAM1` and mouse `Vcam1` collided and the winner depended on set order, which changes with each process's hash seed. A gunicorn worker that picked `Vcam1` then filtered on "Homo sapiens" and found nothing, even when the exact human symbol was typed. 17,235 gene names have case variants like this.
+- `db/gene_search.py`: an exact spelling is used as typed; other casings resolve to the first variant in sorted order; the typo fallback also searches in sorted order. Answers no longer differ between processes.
+- `db/chat_tools.py`: `gene_expression_summary` matches every case variant (`lower(gene_name) = ...`, served by the `ix_gene_gene_name_lower` index), groups by spelling too, and names the spelling in each group, so a species filter narrows the result instead of emptying it. `components/chat_assistant.py`: the tool description says so.
+- `tests/test_chat_tools.py`: tests for the exact spelling, case-variant resolution, agreement across six hash seeds in separate processes, and the summary's case-insensitive filter. The three that target the bug fail on the old code.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-14
 
 ### Merge `develop` (Heersink funding hotfix) into `feature/add-google-analytics`

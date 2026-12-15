@@ -241,7 +241,8 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
         "Summarize a gene's expression (TPM) per dataset and sample group. "
         "Returns sample count, mean, median, min and max TPM for each "
         "dataset/group pair. Gene names are matched case-insensitively with "
-        "typo tolerance.",
+        "typo tolerance, so human (VCAM1) and mouse (Vcam1) spellings are "
+        "both included; each group names the spelling it came from.",
         {
             "gene": {"type": "string", "description": "Gene symbol, e.g. Pkd1."},
             "group_by": {
