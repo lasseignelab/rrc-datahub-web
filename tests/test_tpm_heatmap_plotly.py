@@ -1,11 +1,16 @@
 """Tests for components/tpm_heatmap_plotly.py: the multi-gene heatmap."""
 
 import colorsys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import plotly.colors as pc
 import pytest
+from dash import Dash, dcc, html
+from dash.testing.wait import until
+from selenium.webdriver.common.action_chains import ActionChains
+from selenium.webdriver.common.keys import Keys
 
 from components.tpm_heatmap_plotly import (
     ANNOTATION_COLORS,
@@ -26,6 +31,8 @@ from components.tpm_heatmap_plotly import (
     significance_stars,
 )
 from components.tpm_violin_plot_plotly import DEFAULT_COLORS
+
+ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
 
 def _make_data(n_per_group=4, genes=("Pkd1", "Pkd2", "Lcn2")):
@@ -602,3 +609,74 @@ def test_dropping_can_be_turned_off():
         drop_missing_annotations=False,
     )
     assert len(_heatmaps(fig)) == 3
+
+
+# --- Hover tooltip (assets/heatmap_tooltip.js) -------------------------------
+
+
+def test_hover_tooltip_is_not_cut_off_on_a_narrow_plot(dash_duo):
+    """On a plot as narrow as at 400% zoom, the whole hover text is readable.
+
+    Plotly's own label does not wrap, so the plot's edges cut it off. Uses a
+    small app with the real assets, since CI has no database to draw from.
+    """
+    fig = plot_tpm_heatmap_plotly(
+        _make_data(), annotation_cols=["genotype", "sex"], stats_col="genotype"
+    )
+    app = Dash(__name__, assets_folder=str(ASSETS_DIR))
+    app.layout = html.Div(
+        html.Div(
+            dcc.Graph(
+                id="expression-plot",
+                figure=fig,
+                style={"height": f"{fig.layout.height}px"},
+            ),
+            id="plot-container",
+            className="plot-heatmap",
+        ),
+        style={"width": "176px"},
+    )
+    dash_duo.start_server(app)
+    dash_duo.wait_for_element("#expression-plot .heatmaplayer image")
+    # plot_reflow.js redraws in the narrow layout, which hides the tooltip.
+    until(
+        lambda: dash_duo.driver.execute_script(
+            "const plot = document.querySelector('#expression-plot .js-plotly-plot');"
+            "return plot.layout.meta === 'reflow-narrow' && !plot._reflowBusy;"
+        ),
+        timeout=10,
+    )
+
+    def tooltip_text():
+        # The last drag layer covers the main heatmap.
+        cells = dash_duo.find_elements("#expression-plot .nsewdrag")[-1]
+        ActionChains(dash_duo.driver).move_to_element(cells).move_by_offset(
+            3, 3
+        ).perform()
+        return dash_duo.driver.execute_script(
+            "const tip = document.getElementById('heatmap-tooltip');"
+            "return tip && !tip.hidden ? tip.innerText : '';"
+        )
+
+    until(tooltip_text, timeout=10)
+    lines = tooltip_text().splitlines()
+    assert lines[0].startswith("Gene: ")
+    assert lines[1].startswith("Sample: SRR")
+    assert "BH-adjusted p=" in lines[-1]
+    fits, plotly_label = dash_duo.driver.execute_script("""
+        const tip = document.getElementById('heatmap-tooltip');
+        const box = tip.getBoundingClientRect();
+        return [
+            box.left >= 0 && box.top >= 0 && box.right <= window.innerWidth &&
+                box.bottom <= window.innerHeight &&
+                tip.scrollWidth <= tip.clientWidth,
+            getComputedStyle(document.querySelector('.hoverlayer')).display,
+        ];
+        """)
+    assert fits, "The tooltip runs past the window's edges"
+    assert plotly_label == "none"
+
+    ActionChains(dash_duo.driver).send_keys(Keys.ESCAPE).perform()
+    assert dash_duo.driver.execute_script(
+        "return document.getElementById('heatmap-tooltip').hidden;"
+    )

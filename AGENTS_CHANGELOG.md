@@ -4,6 +4,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-15
+
+### Heatmap hover details no longer cut off when zoomed (branch `feature/improve-zoomed-plot-legibility`)
+- Problem: Plotly draws its hover label inside the plot's SVG and never wraps it. At 400% zoom the label was about twice as wide as the plot, so both ends of every line were cut off.
+- `assets/heatmap_tooltip.js` (new): shows the same hover text in an HTML tooltip for heatmap cells, annotation tracks and significance stars. It wraps, stays inside the window and below the sticky navbar, and hides on mouse-out, scroll, resize, redraw or Escape. Text is added as text nodes, never as HTML.
+- `assets/style.css`: styles for `#heatmap-tooltip`; Plotly's own label is hidden on the heatmap only. The violin plot is unchanged.
+- `tests/test_tpm_heatmap_plotly.py`: browser test on a 176 px wide plot (the width at 400% zoom) that the whole text shows inside the window, Plotly's label is hidden, and Escape closes the tooltip.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-14
 
 ### Merge `develop` (Heersink funding hotfix) into `feature/add-google-analytics`
