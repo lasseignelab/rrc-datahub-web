@@ -27,6 +27,10 @@ DEFAULT_COLORS = [
 ]
 
 
+# How close, in px, the pointer must be to a sample's point to hover it.
+HOVER_DISTANCE_PX = 3
+
+
 def _wrap_group_label(label: str, width: int = 20) -> str:
     """Wrap long group labels without removing any of their text."""
     return "<br>".join(
@@ -175,6 +179,10 @@ def plot_tpm_violin_plotly(
         font={"family": "Arial", "size": 13},
         autosize=True,
         margin={"b": 40},
+        # A point shows its own value on hover, the rest of the violin the
+        # group's summary (assets/plot_tooltip.js). Plotly's default of 20 px
+        # lets points claim nearly the whole violin, hiding the summary.
+        hoverdistance=HOVER_DISTANCE_PX,
     )
     fig.update_xaxes(showgrid=False, linecolor="black", ticks="outside")
     fig.update_yaxes(
