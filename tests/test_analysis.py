@@ -1054,7 +1054,12 @@ def two_id_gene_db(monkeypatch):
     monkeypatch.setattr(analysis, "SessionLocal", session)
 
 
-_TWO_ID_FILTERS = (["Cell Line"], ["Not provided"], [])
+# Sample type, sex and age filters that match every sample in two_id_gene_db.
+_TWO_ID_FILTERS: tuple[list[str], list[str], list[str]] = (
+    ["Cell Line"],
+    ["Not provided"],
+    [],
+)
 
 
 @pytest.mark.usefixtures("two_id_gene_db")
