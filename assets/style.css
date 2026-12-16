@@ -2294,6 +2294,37 @@ textarea.data-chat-input:focus-visible {
   aspect-ratio: auto;
 }
 
+/* Plot hover details (assets/plot_tooltip.js). Plotly's own labels are
+   hidden because they cannot wrap and were cut off on narrow plots and at
+   400% zoom; this box wraps and stays inside the window (WCAG 1.4.10). */
+#plot-container .hoverlayer {
+  display: none;
+}
+
+#plot-tooltip {
+  position: fixed;
+  z-index: 90; /* below the sticky navbar (100) */
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 6px 8px;
+  background: #444;
+  color: #fff;
+  font: 13px/1.35 Arial, sans-serif;
+  overflow-wrap: anywhere;
+  pointer-events: none; /* never blocks the plot underneath */
+}
+
+#plot-tooltip[hidden] {
+  display: none;
+}
+
+@media (max-width: 575px) {
+  #plot-tooltip {
+    font-size: 11px; /* matches the narrow plots' text */
+  }
+}
+
 /* Violin plot with many groups on a narrow screen: plot_reflow.js sets the
    graph's height to fit the wrapped or upright group labels, so drop the
    16:9 box. */

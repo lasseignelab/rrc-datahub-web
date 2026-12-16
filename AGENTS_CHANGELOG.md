@@ -6,8 +6,8 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-15
 
-### Merge `develop` (About page wording) into `feature/fix-chat-gene-case`
-- Conflict in this changelog only: both sides kept.
+### Merge `develop` (About page wording, then zoomed plot hover tooltips) into `feature/fix-chat-gene-case`
+- Conflicts in this changelog only, both times: both sides kept.
 - (Agent: Claude Opus 5.5)
 
 ### Data chat looks up a named gene's expression first (branch `feature/fix-chat-gene-case`)
@@ -23,6 +23,16 @@ A log of changes made by AI agents in this project, newest first.
 - `db/gene_search.py`: an exact spelling is used as typed; other casings resolve to the first variant in sorted order; the typo fallback also searches in sorted order. Answers no longer differ between processes.
 - `db/chat_tools.py`: `gene_expression_summary` matches every case variant (`lower(gene_name) = ...`, served by the `ix_gene_gene_name_lower` index), groups by spelling too, and names the spelling in each group, so a species filter narrows the result instead of emptying it. `components/chat_assistant.py`: the tool description says so.
 - `tests/test_chat_tools.py`: tests for the exact spelling, case-variant resolution, agreement across six hash seeds in separate processes, and the summary's case-insensitive filter. The three that target the bug fail on the old code.
+- (Agent: Claude Opus 5.5)
+
+### Plot hover details no longer cut off when zoomed (branch `feature/improve-zoomed-plot-legibility`)
+- Problem: Plotly draws its hover labels inside the plot's SVG and never wraps them. At 400% zoom the heatmap's label was about twice as wide as the plot, so both ends of every line were cut off. The violin plot's six separate labels and group name were cut off too.
+- `assets/plot_tooltip.js` (new): one HTML tooltip for both plots. It wraps, stays inside the window and below the sticky navbar, and hides on mouse-out, scroll, resize, redraw or Escape. Text is added as text nodes, never as HTML.
+  - Heatmap: the same text as before, for cells, annotation tracks and significance stars.
+  - Violin plot: hovering a point shows only that sample's value; hovering the rest of the violin shows max, Q3, median, Q1 and min. Both start with the full group name (and its number when the narrow axis shows numbers). Plotly's x position and density (kde) are no longer shown.
+- `components/tpm_violin_plot_plotly.py`: `hoverdistance` is 3 px instead of Plotly's 20, so points no longer claim most of the violin and the summary stays reachable.
+- `assets/style.css`: styles for `#plot-tooltip`; Plotly's own labels are hidden.
+- `tests/test_tpm_heatmap_plotly.py`, `tests/test_tpm_violin_plot_plotly.py`: browser tests on a 176 px wide plot (the width at 400% zoom) that the whole text shows inside the window and Plotly's labels are hidden.
 - (Agent: Claude Opus 5.5)
 
 ### About page wording: abbreviations, American spelling, Oxford commas (branch `feature/improve-about-page`)
