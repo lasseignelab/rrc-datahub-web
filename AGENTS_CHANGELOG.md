@@ -4,6 +4,18 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-16
+
+### Skip link is the first Tab stop after navbar navigation (branch `feature/add-skip-to-main-content-links`)
+- Problem: the skip link was on every page, but it was the first Tab stop only when a page was opened by URL. Dash swaps pages without a reload, so after a navbar click focus stayed on the clicked link, past the skip link (WCAG 2.4.1).
+- `assets/page_focus.js` (new): when an internal link opens a page (including the one already open), focus moves to `#page-top`. Links to a section (`/about#...`) are still focused by `anchor-scroll.js`; back/forward is left to the browser.
+- `app.py`: `#page-top`, an empty, visually hidden focus target before the skip link (not a tab stop itself).
+- `tests/test_skip_link.py` (new): the skip link is first, visible and works on all four pages, by URL, navbar click, navbar Enter and a click on the open page's own navbar link; About menu links still focus their section.
+- Verified: 268/268 tests; axe 0 violations on all four pages (without the Bootstrap theme, which was unavailable in the test environment). MegaLinter and pa11y still need a run before committing.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-15
 
 ### Plot hover details no longer cut off when zoomed (branch `feature/improve-zoomed-plot-legibility`)
