@@ -237,3 +237,29 @@ def test_build_analysis_link_encodes_filters():
     )
     assert " " not in url and "(" not in url
     assert chat_assistant.build_analysis_link([]) == "/analysis"
+
+
+def test_prompt_sends_gene_questions_to_expression_first():
+    """A named gene is looked up by expression, not only as a model variant.
+
+    Guards the prompt wording behind a reported bug: "What dataset for
+    studying CFTR" filtered underlying_variant = CFTR, found nothing, and
+    only offered the expression check as a follow-up.
+    """
+    prompt = chat_assistant.SYSTEM_PROMPT
+    assert "call gene_expression_summary first" in prompt
+    assert "do not offer the expression check as a follow-up" in prompt
+
+
+def test_filter_example_is_not_a_gene_variant():
+    """The filters example no longer teaches gene symbol -> underlying_variant."""
+    description = str(chat_assistant._FILTERS_SCHEMA["description"])
+    assert "underlying_variant" not in description
+    assert '"tissue": "kidney"' in description
+
+
+def test_prompt_keeps_field_names_out_of_answers():
+    """Answers use plain words, not database field names."""
+    prompt = chat_assistant.SYSTEM_PROMPT
+    assert "never show field, tool or parameter names" in prompt
+    assert '"PKD model gene"' in prompt

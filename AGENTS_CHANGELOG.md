@@ -18,6 +18,25 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-15
 
+### Merge `develop` (About page wording, then zoomed plot hover tooltips) into `feature/fix-chat-gene-case`
+- Conflicts in this changelog only, both times: both sides kept.
+- (Agent: Claude Opus 5.5)
+
+### Data chat looks up a named gene's expression first (branch `feature/fix-chat-gene-case`)
+- Problem: "What dataset for studying CFTR" filtered `underlying_variant = CFTR`, reported no match, and only offered to check expression as a follow-up. The filters example in the tool schema was `{"underlying_variant": "Pkd1"}`, the only place a gene symbol appeared, and the system prompt said nothing about questions that name a gene.
+- `components/chat_assistant.py`: the system prompt explains that `underlying_variant` is the PKD gene a model carries, not the genes measured, and adds rules for questions that name a gene: call `gene_expression_summary` first unless the user asks about mutant or model samples, check `underlying_variant`/`genotype` in the same turn, and answer from whichever has results instead of offering the other as a follow-up. The filters example is now `{"sex": "female", "tissue": "kidney"}`, and `find_datasets` says its filters match metadata only.
+- `components/chat_assistant.py`: the system prompt also tells the model to write for researchers and never show field, tool or parameter names (e.g. `underlying_variant`) in answers, with plain-word replacements ("PKD model gene", "species", "sample type").
+- `tests/test_chat_assistant.py`: tests for the prompt rules and the filters example.
+- Checked with one live question on the local database: the model called `gene_expression_summary`, then `list_field_values` for `underlying_variant` and `genotype`, and answered with the CFTR expression table and a note that no dataset models CFTR. After the plain-words rule, the CFTR answer and a "Pkd2 models in female mice" answer contained no field names.
+- (Agent: Claude Opus 5.5)
+
+### Data chat finds human genes whose mouse symbol differs only in case (branch `feature/fix-chat-gene-case`)
+- Problem: on Render the chat said VCAM1 had no human expression, while locally it answered. `db/gene_search.py` `resolve_gene` matched case-insensitively through `{name.lower(): name}` built from a set, so human `VCAM1` and mouse `Vcam1` collided and the winner depended on set order, which changes with each process's hash seed. A gunicorn worker that picked `Vcam1` then filtered on "Homo sapiens" and found nothing, even when the exact human symbol was typed. 17,235 gene names have case variants like this.
+- `db/gene_search.py`: an exact spelling is used as typed; other casings resolve to the first variant in sorted order; the typo fallback also searches in sorted order. Answers no longer differ between processes.
+- `db/chat_tools.py`: `gene_expression_summary` matches every case variant (`lower(gene_name) = ...`, served by the `ix_gene_gene_name_lower` index), groups by spelling too, and names the spelling in each group, so a species filter narrows the result instead of emptying it. `components/chat_assistant.py`: the tool description says so.
+- `tests/test_chat_tools.py`: tests for the exact spelling, case-variant resolution, agreement across six hash seeds in separate processes, and the summary's case-insensitive filter. The three that target the bug fail on the old code.
+- (Agent: Claude Opus 5.5)
+
 ### Plot hover details no longer cut off when zoomed (branch `feature/improve-zoomed-plot-legibility`)
 - Problem: Plotly draws its hover labels inside the plot's SVG and never wraps them. At 400% zoom the heatmap's label was about twice as wide as the plot, so both ends of every line were cut off. The violin plot's six separate labels and group name were cut off too.
 - `assets/plot_tooltip.js` (new): one HTML tooltip for both plots. It wraps, stays inside the window and below the sticky navbar, and hides on mouse-out, scroll, resize, redraw or Escape. Text is added as text nodes, never as HTML.

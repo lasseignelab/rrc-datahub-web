@@ -48,16 +48,22 @@ def resolve_gene(query: str) -> GeneSearchResult:
         )
 
     valid_genes = get_valid_genes()
-    lookup = {g.lower(): g for g in valid_genes}
+    if query in valid_genes:
+        return GeneSearchResult(query=query, resolved_gene=query, corrected=False)
 
-    if query.lower() in lookup:
+    # Human and mouse symbols often differ only in case (VCAM1 / Vcam1).
+    # Callers match every case variant, so any one of them will do, but the
+    # pick must not depend on set order: that changes with each process's
+    # hash seed, so different gunicorn workers gave different answers.
+    variants = sorted(gene for gene in valid_genes if gene.lower() == query.lower())
+    if variants:
         return GeneSearchResult(
             query=query,
-            resolved_gene=lookup[query.lower()],
+            resolved_gene=variants[0],
             corrected=False,
         )
 
-    close = get_close_matches(query, valid_genes, n=1, cutoff=0.8)
+    close = get_close_matches(query, sorted(valid_genes), n=1, cutoff=0.8)
     if close:
         return GeneSearchResult(
             query=query,
