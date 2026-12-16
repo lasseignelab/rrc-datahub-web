@@ -6,6 +6,13 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-16
 
+### Analysis page dropdowns exposed as comboboxes (branch `feature/add-skip-to-main-content-links`)
+- Problem: axe DevTools reported `label-content-name-mismatch` (WCAG 2.5.3) on five multi-select dropdowns (Scientific name, Sex, Underlying variant, Sample type, Groups). Their accessible name listed the selection, which can't match the visible text: Dash puts the count in a different order and long selections are cut off with an ellipsis. The rule is off by default in axe-core, so pa11y and default axe runs don't report it.
+- `assets/accessibility.js`: `applyLabels()` gives every Analysis dropdown `role="combobox"` with its visible label as the name; the selection is exposed as the value. The clear (x) icon is `aria-hidden` so "Clear selection" isn't read as part of the value.
+- `tests/test_accessibility.py` (new): role and name of all 11 dropdowns, and that they survive a new, long multi-selection.
+- Verified: 270/270 tests; with dropdowns closed, axe WCAG 2.0-2.2 A/AA and HTML_CodeSniffer WCAG2AA report no errors on the running Analysis page.
+- (Agent: Claude Opus 5.5)
+
 ### Skip link is the first Tab stop after navbar navigation (branch `feature/add-skip-to-main-content-links`)
 - Problem: the skip link was on every page, but it was the first Tab stop only when a page was opened by URL. Dash swaps pages without a reload, so after a navbar click focus stayed on the clicked link, past the skip link (WCAG 2.4.1).
 - `assets/page_focus.js` (new): when an internal link opens a page (including the one already open), focus moves to `#page-top`. Links to a section (`/about#...`) are still focused by `anchor-scroll.js`; back/forward is left to the browser.
