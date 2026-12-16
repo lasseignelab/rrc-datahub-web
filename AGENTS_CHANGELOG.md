@@ -6,6 +6,10 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-15
 
+### Merge `develop` (zoomed plot hover tooltips) into `feature/multiple-url-genes`
+- Conflict in this changelog only: both sides kept.
+- (Agent: Claude Opus 5.5)
+
 ### Analysis page `?gene=` accepts any gene list separator (branch `feature/multiple-url-genes`)
 - `pages/analysis.py`: `_url_gene_candidates` already took comma lists and repeated `?gene=` parameters; it now splits with `_split_gene_list`, the same splitter as a list pasted into the gene search box, so commas, semicolons and spaces (`?gene=Pkd1+Pkd2`, `?gene=Pkd1%20Pkd2`, `?gene=Pkd1;Pkd2`) all work, and a name repeated in another casing is kept once.
 - `tests/test_analysis.py`: parametrized test covering each separator, mixed separators with repeated parameters, empty entries, and casing duplicates.
@@ -18,6 +22,16 @@ A log of changes made by AI agents in this project, newest first.
 - `pages/analysis.py`: `update_selectors` now also sends the gene options (the genes it selects) with the value (`allow_duplicate`, `prevent_initial_call="initial_duplicate"`), so the value never arrives without its options.
 - `tests/test_analysis.py`: the value and options are returned together, on first load from a link and on a later dataset change.
 - Checked on six cold starts of the local app: `?gene=Pkd2` and `?gene=Pkd1+Pkd2` plotted on the first load every time, with no browser console errors (before the fix, three of four cold starts failed).
+- (Agent: Claude Opus 5.5)
+
+### Plot hover details no longer cut off when zoomed (branch `feature/improve-zoomed-plot-legibility`)
+- Problem: Plotly draws its hover labels inside the plot's SVG and never wraps them. At 400% zoom the heatmap's label was about twice as wide as the plot, so both ends of every line were cut off. The violin plot's six separate labels and group name were cut off too.
+- `assets/plot_tooltip.js` (new): one HTML tooltip for both plots. It wraps, stays inside the window and below the sticky navbar, and hides on mouse-out, scroll, resize, redraw or Escape. Text is added as text nodes, never as HTML.
+  - Heatmap: the same text as before, for cells, annotation tracks and significance stars.
+  - Violin plot: hovering a point shows only that sample's value; hovering the rest of the violin shows max, Q3, median, Q1 and min. Both start with the full group name (and its number when the narrow axis shows numbers). Plotly's x position and density (kde) are no longer shown.
+- `components/tpm_violin_plot_plotly.py`: `hoverdistance` is 3 px instead of Plotly's 20, so points no longer claim most of the violin and the summary stays reachable.
+- `assets/style.css`: styles for `#plot-tooltip`; Plotly's own labels are hidden.
+- `tests/test_tpm_heatmap_plotly.py`, `tests/test_tpm_violin_plot_plotly.py`: browser tests on a 176 px wide plot (the width at 400% zoom) that the whole text shows inside the window and Plotly's labels are hidden.
 - (Agent: Claude Opus 5.5)
 
 ### About page wording: abbreviations, American spelling, Oxford commas (branch `feature/improve-about-page`)
