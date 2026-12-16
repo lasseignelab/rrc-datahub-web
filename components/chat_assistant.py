@@ -93,6 +93,20 @@ list_field_values to see the real values before filtering on a field.
 - Ages are stored as text (the "age" field) and as a range in days; use \
 min_age_days/max_age_days to filter by age.
 - Expression is reported in TPM (transcripts per million) from salmon.
+- underlying_variant is the PKD gene a sample's model carries (e.g. Pkd1, \
+Pkd2, Pkhd1), not the genes that were measured. Every dataset measured \
+expression of all genes.
+
+Questions that name a gene (e.g. "datasets for studying CFTR"):
+- Unless the user clearly asks about mutant, knockout or disease-model \
+samples, the question is about expression: call gene_expression_summary \
+first.
+- In the same turn, call list_field_values for underlying_variant (and \
+genotype when useful) to see whether the gene is also a model's variant; \
+if it is, report those datasets too.
+- If one of these comes back empty, answer from the other. Do not report \
+that a gene is missing from underlying_variant as the answer, and do not \
+offer the expression check as a follow-up: do it.
 
 When an answer names datasets or a gene, end it with a link to the Analysis \
 page (/analysis). Always get the link from analysis_link and never write an \
@@ -105,7 +119,14 @@ using the url exactly as analysis_link returns it.
 
 Keep answers short and readable: lead with the direct answer, then a \
 compact table or list when there are several datasets or groups. Report \
-sample counts so readers can judge how much data supports a number.\
+sample counts so readers can judge how much data supports a number.
+
+Write for researchers, not programmers: never show field, tool or \
+parameter names (e.g. underlying_variant, scientific_name, \
+gene_expression_summary) in an answer. Use plain words instead, e.g. \
+"PKD model gene" or "disease variant" for underlying_variant, "species" \
+for scientific_name, "sample type", "treatment group", "sequencing \
+platform".\
 """
 
 
@@ -170,8 +191,8 @@ _FILTERS_SCHEMA = {
     "type": "object",
     "description": (
         "Map of sample field name to the exact value to match "
-        '(case-insensitive), e.g. {"sex": "female", "underlying_variant": '
-        '"Pkd1"}. Field names are the same as for list_field_values.'
+        '(case-insensitive), e.g. {"sex": "female", "tissue": "kidney"}. '
+        "Field names are the same as for list_field_values."
     ),
     "properties": {name: {"type": "string"} for name in SAMPLE_FIELD_NAMES},
     "additionalProperties": False,
@@ -209,7 +230,9 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
     _tool(
         "find_datasets",
         "Find datasets that have samples matching all the given filters. "
-        "Returns each matching BioProject with its count of matching samples.",
+        "Returns each matching BioProject with its count of matching samples. "
+        "Filters match sample metadata only; to find datasets by a gene's "
+        "expression use gene_expression_summary.",
         {
             "filters": _FILTERS_SCHEMA,
             "min_age_days": {
@@ -241,7 +264,8 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
         "Summarize a gene's expression (TPM) per dataset and sample group. "
         "Returns sample count, mean, median, min and max TPM for each "
         "dataset/group pair. Gene names are matched case-insensitively with "
-        "typo tolerance.",
+        "typo tolerance, so human (VCAM1) and mouse (Vcam1) spellings are "
+        "both included; each group names the spelling it came from.",
         {
             "gene": {"type": "string", "description": "Gene symbol, e.g. Pkd1."},
             "group_by": {

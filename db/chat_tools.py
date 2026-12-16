@@ -175,7 +175,10 @@ def gene_expression_summary(
     gene_name = resolved.resolved_gene
     group_column = _field(group_by)
 
-    conditions = [Gene.gene_name == gene_name] + _filter_conditions(filters)
+    # Match every case variant (human VCAM1 and mouse Vcam1) so a species
+    # filter narrows the result instead of finding nothing.
+    conditions = [func.lower(Gene.gene_name) == gene_name.lower()]
+    conditions += _filter_conditions(filters)
     if bioproject:
         conditions.append(func.upper(Dataset.bioproject) == bioproject.strip().upper())
 
@@ -184,6 +187,7 @@ def gene_expression_summary(
         rows = (
             session.query(
                 Dataset.bioproject,
+                Gene.gene_name,
                 group_column,
                 func.count(SampleGene.tpm),
                 func.avg(SampleGene.tpm),
@@ -195,8 +199,8 @@ def gene_expression_summary(
             .join(Sample, Sample.id == SampleGene.sample_id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
             .filter(and_(*conditions))
-            .group_by(Dataset.bioproject, group_column)
-            .order_by(Dataset.bioproject, group_column)
+            .group_by(Dataset.bioproject, Gene.gene_name, group_column)
+            .order_by(Dataset.bioproject, Gene.gene_name, group_column)
             .limit(MAX_ROWS)
             .all()
         )
@@ -208,6 +212,7 @@ def gene_expression_summary(
             "groups": [
                 {
                     "bioproject": bioproject_name,
+                    "gene": spelling,
                     group_by: group if group is not None else "(blank)",
                     "samples": n,
                     "mean_tpm": round(float(mean), 3),
@@ -215,7 +220,7 @@ def gene_expression_summary(
                     "min_tpm": round(float(low), 3),
                     "max_tpm": round(float(high), 3),
                 }
-                for bioproject_name, group, n, mean, median, low, high in rows
+                for bioproject_name, spelling, group, n, mean, median, low, high in rows
             ],
         }
     finally:
