@@ -1369,8 +1369,8 @@ def create_genotype_sample_type_filter():
                                 options=[
                                     {
                                         "label": (
-                                            "Include datasets with "
-                                            "only wild-type samples"
+                                            "Include datasets only "
+                                            "containing wild-type samples"
                                         ),
                                         "value": "include",
                                     }
@@ -2248,8 +2248,8 @@ def apply_url_filters(url_search):
     match none of the dropdown's options is left at its default rather than
     emptied, so a stale or mistyped value cannot hide every dataset. Naming
     a filter also unticks its "include not provided" box (and, for a variant,
-    the "only wild-type samples" box), since the answer was about samples that
-    have that value.
+    the "only containing wild-type samples" box), since the answer was about
+    samples that have that value.
     """
     parsed = _parse_url_filters(url_search)
     settings = {
