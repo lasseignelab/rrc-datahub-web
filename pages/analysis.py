@@ -45,6 +45,7 @@ from components.tpm_violin_plot_plotly import (
     DEFAULT_COLORS,
     SUBTITLE_SEPARATOR,
     plot_tpm_violin_plotly,
+    quartiles,
     stat_result,
     stat_summary,
 )
@@ -941,6 +942,19 @@ def _age_conditions(age_ranges: list[str]) -> list:
     return age_conds
 
 
+def _symbol_tpm():
+    """Return the SQL expression for one gene symbol's TPM in one sample.
+
+    Use it with group_by(Sample.id) (plus the gene name when querying several
+    genes). A few hundred symbols per species have more than one Ensembl gene
+    ID (e.g. ABCA11P, or CD99 with its X and Y copies), so a sample has several
+    TPM rows for them. TPM is additive, so they are summed. Unsummed, they
+    made the heatmap fail and counted each sample more than once in the
+    violin plot and its test.
+    """
+    return func.sum(SampleGene.tpm)
+
+
 def _get_tpm_data(
     bioproject: str,
     gene_name: str,
@@ -953,7 +967,7 @@ def _get_tpm_data(
     session = SessionLocal()
     try:
         query = (
-            session.query(Sample.genotype, SampleGene.tpm)
+            session.query(Sample.genotype, _symbol_tpm())
             .join(SampleGene, SampleGene.sample_id == Sample.id)
             .join(Gene, Gene.id == SampleGene.gene_id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
@@ -968,6 +982,7 @@ def _get_tpm_data(
         age_conds = _age_conditions(age_ranges)
         if age_conds:
             query = query.filter(or_(*age_conds))
+        query = query.group_by(Sample.id)
         return pd.DataFrame(query.all(), columns=["genotype", "TPM"])
     finally:
         session.close()
@@ -1000,7 +1015,7 @@ def _get_heatmap_data(
             session.query(
                 Sample.run,
                 Gene.gene_name,
-                SampleGene.tpm,
+                _symbol_tpm(),
                 Sample.genotype,
                 Sample.sex,
                 func.lower(Sample.age_range),
@@ -1021,7 +1036,7 @@ def _get_heatmap_data(
         age_conds = _age_conditions(age_ranges)
         if age_conds:
             query = query.filter(or_(*age_conds))
-        rows = query.all()
+        rows = query.group_by(Sample.id, Gene.gene_name).all()
     finally:
         session.close()
     return pd.DataFrame(
@@ -1050,7 +1065,7 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
     session = SessionLocal()
     try:
         rows = (
-            session.query(SampleGene.tpm)
+            session.query(_symbol_tpm())
             .join(Gene, Gene.id == SampleGene.gene_id)
             .join(Sample, Sample.id == SampleGene.sample_id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
@@ -1060,6 +1075,7 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
                 Sample.genotype.isnot(None),
                 SampleGene.tpm.isnot(None),
             )
+            .group_by(Sample.id)
             .all()
         )
     finally:
@@ -1614,6 +1630,9 @@ def create_plot_selection_row():
                         # the gene search box ({"text", "source", "n"}); set
                         # by assets/gene_paste.js via dash_clientside.set_props.
                         dcc.Store(id="gene-text-submit"),
+                        # Genes the plot and table show. Follows gene-select
+                        # after a short pause (see _GENE_PICK_PAUSE_MS).
+                        dcc.Store(id="plot-genes"),
                     ],
                 ),
                 md=4,
@@ -2094,7 +2113,34 @@ clientside_callback(
     """,
     Input("expression-plot", "figure"),
     State("dataset-selected", "data"),
-    State("gene-select", "value"),
+    State("plot-genes", "data"),
+)
+
+
+# Pause after the last gene pick before the plot and table are redrawn. Long
+# enough to pick several genes in a row, short enough to feel immediate.
+_GENE_PICK_PAUSE_MS = 600
+
+# Copy the gene selection to "plot-genes" once it has been unchanged for
+# _GENE_PICK_PAUSE_MS. Without the pause every pick queued a full heatmap and
+# table, and the final plot waited behind all the outdated ones. Nothing is
+# sent when the plot already shows the selected genes, e.g. after a dataset
+# change, where update_selectors sets both.
+clientside_callback(
+    f"""
+    function(genes, plotted) {{
+        clearTimeout(window.datahubGenePickTimer);
+        if (JSON.stringify(genes || []) !== JSON.stringify(plotted || [])) {{
+            window.datahubGenePickTimer = setTimeout(function() {{
+                window.dash_clientside.set_props(
+                    "plot-genes", {{data: genes || []}}
+                );
+            }}, {_GENE_PICK_PAUSE_MS});
+        }}
+    }}
+    """,
+    Input("gene-select", "value"),
+    Input("plot-genes", "data"),
 )
 
 
@@ -2479,6 +2525,7 @@ def _pasted_genes_not_added_report(not_in_dataset, unknown):
 
 @callback(
     Output("gene-select", "value"),
+    Output("plot-genes", "data"),
     Output("group-select", "options"),
     Output("group-select", "value"),
     Output("plot-sample-type-select", "options"),
@@ -2507,7 +2554,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     """
 
     if not bioproject:
-        return [], [], [], [], [], [], [], [], [], url_gene_applied
+        return [], [], [], [], [], [], [], [], [], [], url_gene_applied
 
     genotypes = _get_genotypes(bioproject)
     sample_types = _get_sample_types_for_dataset(bioproject)
@@ -2529,6 +2576,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
 
     return (
         default_genes,
+        default_genes,  # plot-genes: draw at once, without the picking pause
         [{"label": g, "value": g} for g in genotypes],
         genotypes,
         [{"label": _readable_sample_type(st), "value": st} for st in sample_types],
@@ -2596,7 +2644,7 @@ def _available_tracks(selected_sexes, selected_age_ranges):
     Output("expression-plot", "style"),
     Output("plot-container", "className"),
     Input("dataset-selected", "data"),
-    Input("gene-select", "value"),
+    Input("plot-genes", "data"),
     Input("group-select", "value"),
     Input("plot-sample-type-select", "value"),
     Input("plot-sex-select", "value"),
@@ -2961,7 +3009,7 @@ def _plot_caption(gene, group_order, df, show_stats):
     Output("tpm-data-table", "children"),
     Output("csv-header", "children"),
     Input("dataset-selected", "data"),
-    Input("gene-select", "value"),
+    Input("plot-genes", "data"),
     Input("group-select", "value"),
     Input("plot-sample-type-select", "value"),
     Input("plot-sex-select", "value"),
@@ -3041,9 +3089,9 @@ def update_table(
         .agg(
             n=("log_tpm", "count"),
             Max=("log_tpm", "max"),
-            Q3=("log_tpm", lambda x: x.quantile(0.75)),
+            Q3=("log_tpm", lambda x: quartiles(x)[2]),
             Median=("log_tpm", "median"),
-            Q1=("log_tpm", lambda x: x.quantile(0.25)),
+            Q1=("log_tpm", lambda x: quartiles(x)[0]),
             Min=("log_tpm", "min"),
         )
         .reset_index()

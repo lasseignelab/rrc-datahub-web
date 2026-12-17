@@ -29,6 +29,12 @@ Global styles
     --Dash-Fill-Interactive-Strong: var(--bs-primary, #3498db);
 }
 
+/* Bootstrap's pink inline code is too faint on the page (3.82:1, WCAG AA needs
+   4.5:1), so use the color of the surrounding text. */
+code {
+    color: inherit;
+}
+
 * {
   box-sizing: border-box;
   }

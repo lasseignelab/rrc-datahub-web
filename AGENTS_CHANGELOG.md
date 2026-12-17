@@ -16,9 +16,28 @@ A log of changes made by AI agents in this project, newest first.
 - `assets/style.css`: the "Show all datasets" link-style button, shown after opening a chat link, uses the same color as the site's other links. The theme's color had 2.4:1 contrast on white (WCAG AA needs 4.5:1).
 - (Agent: Claude Opus 5.5)
 
+### Violin plot quartiles match the summary table and CSV (branch `feature/fix-violin-quartiles`, issue #115)
+- Problem: Plotly calculated the violin plot's Q1 and Q3 in the browser with its default method (R's `quantile(type = 5)`), while the table and CSV used pandas (type 7). For values 1 and 2 the plot showed 1.00 and 2.00, the table 1.25 and 1.75.
+- `components/tpm_violin_plot_plotly.py`: new `quartiles()` (pandas' default method), used by the plot and by `update_table` in `pages/analysis.py`. The box is now drawn from these values instead of from the samples. Whiskers keep Plotly's 1.5 IQR rule but use the new quartiles, so in small groups they can end at a different sample. Table and CSV values, p-values, max, median and min are unchanged.
+- `assets/plot_tooltip.js`: the hover box takes Q3, median and Q1 from the box trace, because the violin trace still holds Plotly's own quartiles.
+- `content/about/methodology.md`: documents the quartile method and the whisker rule.
+- `assets/style.css`: inline code takes the color of the surrounding text. The new text has the first inline code on the About page, and Bootstrap's pink failed pa11y's contrast check there (3.82:1; 4.5:1 is needed).
+- `tests/test_tpm_violin_plot_plotly.py`, `tests/test_analysis.py`: box quartiles against pandas for n = 2 and n = 5, table against plot, whiskers with an outlier, a group without samples, and Q1/Q3 in the hover box (browser test). They fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- (Agent: Claude Opus 5.5)
+
 ---
 
 ## 2026-12-16
+
+### Heatmap redraws when genes are added (branch `feature/fix-heatmap-gene-updates`)
+- Problem: adding ABCA11P, ABCA12 and ABCA13 to a heatmap of ABAT and ABCA1 (PRJNA1091688) left the old two-gene heatmap in place, and picking 30 or more genes from the dropdown never drew one. Two causes, both in `pages/analysis.py`:
+  - **Symbols with several Ensembl IDs.** 484 human and 311 mouse gene symbols have more than one Ensembl gene ID (e.g. ABCA11P, CD99), so each sample has several TPM rows for them. `build_expression_matrix` raised "Each sample must have one TPM value per gene", the plot and table callbacks returned HTTP 500, and the page kept the old plot without a message. `_get_heatmap_data`, `_get_tpm_data` and `_get_tpm_range` now sum TPM per sample and symbol in SQL (`_symbol_tpm`). Violin plots, their table and p-values change for these symbols: they used to count each sample once per Ensembl ID.
+  - **One redraw per click.** Every pick queued a full heatmap and table, and the final plot waited behind the outdated ones (about 15 seconds for 45 genes on the 110 runs of PRJNA1225177 with the development server; now under 2). The plot and table read the new `plot-genes` store, which a clientside callback sets once the gene selection has been unchanged for 0.6 seconds (`_GENE_PICK_PAUSE_MS`). `update_selectors` sets it directly, so dataset changes and links draw at once.
+- `tests/test_analysis.py`: query tests on an in-memory SQLite database with a two-ID symbol, a test that a dataset change passes the genes straight to the plot, and a browser test that 30 quick picks give one redraw. All four new tests fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- Not changed: `gene_expression_summary` in `db/chat_tools.py` still counts each Ensembl ID as a sample for these symbols.
+- (Agent: Claude Opus 5.5)
 
 ### Analysis page dropdowns exposed as comboboxes (branch `feature/add-skip-to-main-content-links`)
 - Problem: axe DevTools reported `label-content-name-mismatch` (WCAG 2.5.3) on five multi-select dropdowns (Scientific name, Sex, Underlying variant, Sample type, Groups). Their accessible name listed the selection, which can't match the visible text: Dash puts the count in a different order and long selections are cut off with an ellipsis. The rule is off by default in axe-core, so pa11y and default axe runs don't report it.
