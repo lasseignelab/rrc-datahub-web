@@ -6,6 +6,15 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-16
 
+### Heatmap redraws when genes are added (branch `feature/fix-heatmap-gene-updates`)
+- Problem: adding ABCA11P, ABCA12 and ABCA13 to a heatmap of ABAT and ABCA1 (PRJNA1091688) left the old two-gene heatmap in place, and picking 30 or more genes from the dropdown never drew one. Two causes, both in `pages/analysis.py`:
+  - **Symbols with several Ensembl IDs.** 484 human and 311 mouse gene symbols have more than one Ensembl gene ID (e.g. ABCA11P, CD99), so each sample has several TPM rows for them. `build_expression_matrix` raised "Each sample must have one TPM value per gene", the plot and table callbacks returned HTTP 500, and the page kept the old plot without a message. `_get_heatmap_data`, `_get_tpm_data` and `_get_tpm_range` now sum TPM per sample and symbol in SQL (`_symbol_tpm`). Violin plots, their table and p-values change for these symbols: they used to count each sample once per Ensembl ID.
+  - **One redraw per click.** Every pick queued a full heatmap and table, and the final plot waited behind the outdated ones (about 15 seconds for 45 genes on the 110 runs of PRJNA1225177 with the development server; now under 2). The plot and table read the new `plot-genes` store, which a clientside callback sets once the gene selection has been unchanged for 0.6 seconds (`_GENE_PICK_PAUSE_MS`). `update_selectors` sets it directly, so dataset changes and links draw at once.
+- `tests/test_analysis.py`: query tests on an in-memory SQLite database with a two-ID symbol, a test that a dataset change passes the genes straight to the plot, and a browser test that 30 quick picks give one redraw. All four new tests fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- Not changed: `gene_expression_summary` in `db/chat_tools.py` still counts each Ensembl ID as a sample for these symbols.
+- (Agent: Claude Opus 5.5)
+
 ### Analysis page dropdowns exposed as comboboxes (branch `feature/add-skip-to-main-content-links`)
 - Problem: axe DevTools reported `label-content-name-mismatch` (WCAG 2.5.3) on five multi-select dropdowns (Scientific name, Sex, Underlying variant, Sample type, Groups). Their accessible name listed the selection, which can't match the visible text: Dash puts the count in a different order and long selections are cut off with an ellipsis. The rule is off by default in axe-core, so pa11y and default axe runs don't report it.
 - `assets/accessibility.js`: `applyLabels()` gives every Analysis dropdown `role="combobox"` with its visible label as the name; the selection is exposed as the value. The clear (x) icon is `aria-hidden` so "Clear selection" isn't read as part of the value.

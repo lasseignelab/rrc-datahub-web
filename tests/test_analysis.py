@@ -1,9 +1,18 @@
 """Tests for the Analysis page's chat-link handling (pages/analysis.py)."""
 
-from dash import no_update
+import math
 
-from app import app  # noqa: F401  # registers pages before pages.analysis is imported
+import pandas as pd
+import pytest
+from dash import no_update
+from sqlalchemy import create_engine
+from sqlalchemy.dialects.postgresql import NUMRANGE
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.orm import sessionmaker
+
+from app import app  # registers pages before pages.analysis is imported
 from components.chat_assistant import build_analysis_link
+from db.models import Base, Dataset, Gene, Sample, SampleGene
 from pages import analysis
 
 
@@ -104,8 +113,6 @@ def test_apply_url_filters_without_params_changes_nothing():
 
 def _caption_data():
     """Two groups with clearly different TPM values."""
-    import pandas as pd  # pylint: disable=import-outside-toplevel
-
     return pd.DataFrame(
         {
             "genotype": ["WT"] * 5 + ["KO"] * 5,
@@ -207,8 +214,6 @@ def _heatmap_rows(n_per_group=6, genes=("Pkd1", "Lcn2", "Kap")):
     Lcn2 is up in KO, Pkd1 varies the same way in both groups, and Kap is
     identical in every sample.
     """
-    import pandas as pd  # pylint: disable=import-outside-toplevel
-
     rows = []
     for g_index, group in enumerate(["KO", "WT"]):
         for i in range(n_per_group):
@@ -1012,3 +1017,133 @@ def test_like_prefix_escapes_wildcards():
     assert analysis._like_prefix("pkd") == "pkd%"
     assert analysis._like_prefix("a_b%c") == "a\\_b\\%c%"
     assert analysis._like_prefix("x\\y") == "x\\\\y%"
+
+
+@compiles(NUMRANGE, "sqlite")
+def _numrange_on_sqlite(_type, _compiler, **_kwargs):
+    """Let SQLite create Sample.age_range, which these tests leave empty."""
+    return "TEXT"
+
+
+@pytest.fixture
+def two_id_gene_db(monkeypatch):
+    """Point the page at a database where ABCA11P has two Ensembl IDs."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)
+    with session() as setup:
+        setup.add(Dataset(id=1, bioproject="PRJNA1"))
+        for gene_id, (ensembl_id, name) in enumerate(
+            [("ENSG1.1", "ABCA11P"), ("ENSG2.1", "ABCA11P"), ("ENSG3.1", "ABAT")], 1
+        ):
+            setup.add(Gene(id=gene_id, gene_id=ensembl_id, gene_name=name))
+        for sample_id, genotype in enumerate(["KO", "KO", "WT", "WT"], 1):
+            setup.add(
+                Sample(
+                    id=sample_id,
+                    dataset_id=1,
+                    run=f"SRR{sample_id}",
+                    genotype=genotype,
+                    sample_type="Cell Line",
+                    sex="Not provided",
+                )
+            )
+            for gene_id, tpm in enumerate([1.0, 2.0 * sample_id, 5.0 * sample_id], 1):
+                setup.add(SampleGene(sample_id=sample_id, gene_id=gene_id, tpm=tpm))
+        setup.commit()
+    monkeypatch.setattr(analysis, "SessionLocal", session)
+
+
+# Sample type, sex and age filters that match every sample in two_id_gene_db.
+_TWO_ID_FILTERS: tuple[list[str], list[str], list[str]] = (
+    ["Cell Line"],
+    ["Not provided"],
+    [],
+)
+
+
+@pytest.mark.usefixtures("two_id_gene_db")
+def test_heatmap_data_sums_a_symbols_ensembl_ids():
+    """A symbol with two Ensembl IDs gives one summed TPM per sample."""
+    genes = ["ABAT", "ABCA11P"]
+    df = analysis._get_heatmap_data("PRJNA1", genes, *_TWO_ID_FILTERS)
+    assert not df.duplicated(["run", "gene"]).any()
+    tpm = df.pivot(index="gene", columns="run", values="TPM")
+    assert tpm.loc["ABCA11P"].tolist() == [3.0, 5.0, 7.0, 9.0]
+    assert tpm.loc["ABAT"].tolist() == [5.0, 10.0, 15.0, 20.0]
+
+
+@pytest.mark.usefixtures("two_id_gene_db")
+def test_violin_data_counts_each_sample_once():
+    """The violin plot gets one point per sample and a y-axis that fits it."""
+    df = analysis._get_tpm_data("PRJNA1", "ABCA11P", *_TWO_ID_FILTERS)
+    assert sorted(df["TPM"]) == [3.0, 5.0, 7.0, 9.0]
+    assert analysis._get_tpm_range("PRJNA1", "ABCA11P") == pytest.approx(
+        (math.log10(4), 1.0)
+    )
+
+
+def test_update_selectors_sends_plot_the_selected_genes(monkeypatch):
+    """After a dataset change the plot gets the genes without the pause."""
+    _stub_selector_queries(monkeypatch)
+    selected, plotted, *_ = analysis.update_selectors(
+        "PRJNA1", ["Pkd1", "Pkd2"], "", True
+    )
+    assert selected == plotted == ["Pkd1", "Pkd2"]
+
+
+def _open_analysis_with_stub_data(dash_duo, monkeypatch):
+    """Open the Analysis page on one stubbed dataset.
+
+    Returns the list of gene selections the heatmap data was queried for.
+    """
+    queried = []
+
+    def heatmap_data(_bioproject, genes, *_filters):
+        queried.append(list(genes))
+        rows = _heatmap_rows()
+        first = rows[rows.gene == rows.gene.iloc[0]]
+        return pd.concat([first.assign(gene=gene) for gene in genes])
+
+    _stub_selector_queries(monkeypatch)
+    one_option = [{"label": "1 month", "value": "30:30"}]
+    for name, stub in {
+        "_get_genotypes": lambda bp: ["KO", "WT"],
+        "_get_sample_types_for_dataset": lambda bp: ["kidney"],
+        "_get_sexes_for_dataset": lambda bp: ["female", "male"],
+        "_get_age_ranges_for_dataset": lambda bp: one_option,
+        "_search_genes": lambda term, bp: [],
+        "_get_dataset_table": lambda *a: [],
+        "_choose_selected": lambda *a, **k: "PRJNA1",
+        "_get_heatmap_data": heatmap_data,
+    }.items():
+        monkeypatch.setattr(analysis, name, stub)
+    dash_duo.start_server(app)
+    dash_duo.driver.get(dash_duo.server_url + "/analysis")
+    dash_duo.wait_for_element("#gene-select")
+    dash_duo.driver.execute_script(
+        "window.dash_clientside.set_props('dataset-selected', {data: 'PRJNA1'});"
+    )
+    return queried
+
+
+def test_quick_gene_picks_draw_only_the_final_selection(dash_duo, monkeypatch):
+    """Genes added one after another redraw the plot once, with all of them."""
+    queried = _open_analysis_with_stub_data(dash_duo, monkeypatch)
+    dash_duo.wait_for_contains_text("#expression-plot", "Type a gene name")
+    pick_30_genes = """
+        const done = arguments[arguments.length - 1];
+        const genes = [];
+        const timer = setInterval(() => {
+            genes.push("G" + genes.length);
+            window.dash_clientside.set_props("gene-select", {
+                options: genes.map(g => ({label: g, value: g})),
+                value: genes.slice(),
+            });
+            if (genes.length === 30) { clearInterval(timer); done(); }
+        }, 50);
+        """
+    dash_duo.driver.execute_async_script(pick_30_genes)
+    dash_duo.wait_for_contains_text("#expression-plot", "Expression of 30 genes")
+    # The plot and the table each query once; nothing in between was drawn.
+    assert {len(genes) for genes in queried} == {30}
