@@ -23,7 +23,8 @@ from dash import (
     html,
     no_update,
 )
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import aliased
 
 from components.collapsible_section import collapsible_section
 from components.footer import footer
@@ -105,11 +106,47 @@ def _get_all_scientific_names() -> list[str]:
         session.close()
 
 
+def _in_wildtype_only_dataset():
+    """Return the SQL condition for samples of datasets that are all wild-type."""
+    other = aliased(Sample)
+    return Sample.dataset_id.not_in(
+        select(other.dataset_id).where(
+            or_(
+                other.underlying_variant.is_(None),
+                other.underlying_variant != _WILDTYPE_VALUE,
+            )
+        )
+    )
+
+
+def _variant_condition(
+    underlying_variants: list[str],
+    include_unknown: bool,
+    include_wildtype_only: bool,
+):
+    """Return the SQL condition for samples matching the variant filter.
+
+    Wild-type is not a variant, so wild-type samples match only through
+    include_wildtype_only, and only in datasets that are all wild-type:
+    wild-type controls must not make every dataset match.
+    """
+    conditions = [Sample.underlying_variant.in_(underlying_variants)]
+    if include_wildtype_only:
+        conditions.append(_in_wildtype_only_dataset())
+    if include_unknown:
+        conditions += [
+            Sample.underlying_variant.is_(None),
+            Sample.underlying_variant.in_(["Not provided", "Not applicable"]),
+        ]
+    return or_(*conditions)
+
+
 def _get_all_underlying_variants() -> list[str]:
     """Return sorted list of distinct known underlying_variant values.
 
     Excludes null, Not provided, and Not applicable; those are handled by
-    include_unknown_variant.
+    include_unknown_variant. Excludes wild-type, which is not a variant;
+    include_wildtype_only handles datasets with only wild-type samples.
 
     Queries the entire sample table so the checklist reflects all variants.
     """
@@ -260,6 +297,7 @@ def _get_dataset_table(
     include_unknown_age: bool,
     include_unknown_sex: bool,
     include_unknown_variant: bool,
+    include_wildtype_only: bool,
     require_wildtype: bool,
 ) -> list[dict]:
     """Return one summary row per matching bioproject for the dataset table.
@@ -285,14 +323,9 @@ def _get_dataset_table(
         )
     else:
         sex_cond = Sample.sex.in_(sexes)
-    if include_unknown_variant:
-        variant_cond = or_(
-            Sample.underlying_variant.in_(underlying_variants),
-            Sample.underlying_variant.is_(None),
-            Sample.underlying_variant.in_(["Not provided", "Not applicable"]),
-        )
-    else:
-        variant_cond = Sample.underlying_variant.in_(underlying_variants)
+    variant_cond = _variant_condition(
+        underlying_variants, include_unknown_variant, include_wildtype_only
+    )
     session = SessionLocal()
     try:
         matching = [
@@ -1316,6 +1349,20 @@ def create_genotype_sample_type_filter():
                                 className="mt-2",
                             ),
                             dbc.Checklist(
+                                id="include-wildtype-only",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets with "
+                                            "only wild-type samples"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-1",
+                            ),
+                            dbc.Checklist(
                                 id="require-wildtype",
                                 options=[
                                     {
@@ -2064,6 +2111,7 @@ clientside_callback(
     Input("scientific-name-select", "value"),
     Input("underlying-variant-select", "value"),
     Input("include-unknown-variant", "value"),
+    Input("include-wildtype-only", "value"),
     Input("require-wildtype", "value"),
     Input("sample-type-select", "value"),
     Input("sex-select", "value"),
@@ -2077,6 +2125,7 @@ def filter_datasets(
     selected_names,
     selected_variants,
     include_unknown_variant,
+    include_wildtype_only,
     require_wildtype,
     selected_types,
     selected_sexes,
@@ -2090,7 +2139,9 @@ def filter_datasets(
     filters, further limited to a chat answer's datasets when a chat link
     set one."""
     hide_notice = not dataset_limit
-    variants_exhausted = not selected_variants and not bool(include_unknown_variant)
+    variants_exhausted = not (
+        selected_variants or include_unknown_variant or include_wildtype_only
+    )
     if not selected_names or variants_exhausted or not selected_types:
         return [], None, "0 datasets", hide_notice
 
@@ -2106,6 +2157,7 @@ def filter_datasets(
         bool(include_unknown_age),
         bool(include_unknown_sex),
         bool(include_unknown_variant),
+        bool(include_wildtype_only),
         bool(require_wildtype),
     )
     rows = _limit_rows(rows, dataset_limit)
@@ -2134,6 +2186,7 @@ def filter_datasets(
     Output("include-unknown-sex", "value"),
     Output("underlying-variant-select", "value"),
     Output("include-unknown-variant", "value"),
+    Output("include-wildtype-only", "value"),
     Output("sample-type-select", "value"),
     Output("age-min-input", "value", allow_duplicate=True),
     Output("age-max-input", "value", allow_duplicate=True),
@@ -2148,8 +2201,9 @@ def apply_url_filters(url_search):
     Only filters named in the URL change. A filter whose requested values
     match none of the dropdown's options is left at its default rather than
     emptied, so a stale or mistyped value cannot hide every dataset. Naming
-    a filter also unticks its "include not provided" box, since the answer
-    was about samples that have that value.
+    a filter also unticks its "include not provided" box (and, for a variant,
+    the "only wild-type samples" box), since the answer was about samples that
+    have that value.
     """
     parsed = _parse_url_filters(url_search)
     settings = {
@@ -2174,6 +2228,8 @@ def apply_url_filters(url_search):
         values["sex"],
         unknown_boxes.get("include-unknown-sex", no_update),
         values["underlying_variant"],
+        unknown_boxes.get("include-unknown-variant", no_update),
+        # Unticked together with the variant filter's other "include" box.
         unknown_boxes.get("include-unknown-variant", no_update),
         values["sample_type"],
         round(min_days) if min_days is not None else no_update,

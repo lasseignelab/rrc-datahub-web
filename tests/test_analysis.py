@@ -1,9 +1,16 @@
 """Tests for the Analysis page's chat-link handling (pages/analysis.py)."""
 
+from types import SimpleNamespace
+
+import pytest
 from dash import no_update
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app import app  # noqa: F401  # registers pages before pages.analysis is imported
 from components.chat_assistant import build_analysis_link
+from db.models import Sample
 from pages import analysis
 
 
@@ -77,6 +84,7 @@ def test_apply_url_filters_sets_only_named_filters(monkeypatch):
         unknown_sex,
         variants,
         unknown_variant,
+        wildtype_only,
         sample_types,
         age_min,
         age_max,
@@ -88,6 +96,7 @@ def test_apply_url_filters_sets_only_named_filters(monkeypatch):
     # No species matched, so that filter keeps its default.
     assert names is no_update
     assert variants is no_update and unknown_variant is no_update
+    assert wildtype_only is no_update
     assert sample_types is no_update
     assert age_min is no_update
     assert age_max == 60
@@ -100,6 +109,116 @@ def test_apply_url_filters_without_params_changes_nothing():
     result = analysis.apply_url_filters("")
     assert all(value is no_update for value in result[:-1])
     assert result[-1] is None
+
+
+@pytest.fixture(name="variant_session")
+def fixture_variant_session(monkeypatch):
+    """Point the page at an in-memory sample table with one dataset of each
+    kind: 1 Pkd1 + wild-type, 2 wild-type only, 3 Not provided,
+    4 wild-type + blank, 5 Pkd2 only."""
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    samples = [
+        (1, "Pkd1"),
+        (1, "wild-type"),
+        (2, "wild-type"),
+        (2, "wild-type"),
+        (3, "Not provided"),
+        (4, "wild-type"),
+        (4, None),
+        (5, "Pkd2"),
+    ]
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE sample (id INTEGER PRIMARY KEY,"
+                " dataset_id INTEGER, underlying_variant TEXT)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO sample (dataset_id, underlying_variant)"
+                " VALUES (:dataset, :variant)"
+            ),
+            [{"dataset": d, "variant": v} for d, v in samples],
+        )
+    session_factory = sessionmaker(bind=engine)
+    monkeypatch.setattr(analysis, "SessionLocal", session_factory)
+    with session_factory() as session:
+        yield session
+    engine.dispose()
+
+
+def _datasets_matching(session, variants, include_unknown, include_wildtype_only):
+    """Return the dataset ids the underlying-variant filter keeps."""
+    condition = analysis._variant_condition(
+        variants, include_unknown, include_wildtype_only
+    )
+    return {i for (i,) in session.query(Sample.dataset_id).filter(condition)}
+
+
+def test_default_variant_filter_keeps_every_dataset(variant_session):
+    """With nothing deselected, a wild-type-only dataset is listed too (#89)."""
+    variants = analysis._get_all_underlying_variants()
+    assert variants == ["Pkd1", "Pkd2"]  # wild-type is not a variant
+    assert _datasets_matching(variant_session, variants, True, True) == {1, 2, 3, 4, 5}
+
+
+@pytest.mark.parametrize(
+    ("variants", "include_unknown", "include_wildtype_only", "expected"),
+    [
+        ([], False, True, {2}),
+        (["Pkd1"], False, False, {1}),
+        (["Pkd1"], False, True, {1, 2}),
+        ([], True, False, {3, 4}),
+        (["Pkd1", "Pkd2"], True, False, {1, 3, 4, 5}),
+    ],
+)
+def test_variant_filter_separates_wildtype_only_datasets(
+    variant_session, variants, include_unknown, include_wildtype_only, expected
+):
+    """Wild-type controls alone never make a dataset match a variant filter."""
+    matching = _datasets_matching(
+        variant_session, variants, include_unknown, include_wildtype_only
+    )
+    assert matching == expected
+
+
+def test_wildtype_only_box_works_without_any_variant(monkeypatch):
+    """Clearing the variants still queries while the wild-type box is ticked."""
+    monkeypatch.setattr(
+        analysis, "_get_dataset_table", lambda *_args: [{"bioproject": "PRJNA1"}]
+    )
+    monkeypatch.setattr(analysis, "_build_table_rows", lambda *_args: ["row"])
+    monkeypatch.setattr(analysis, "ctx", SimpleNamespace(triggered_prop_ids={}))
+
+    def count(wildtype_only):
+        return analysis.filter_datasets(
+            ["Homo sapiens"],
+            [],
+            [],
+            wildtype_only,
+            [],
+            ["organoid"],
+            [],
+            ["include"],
+            [0, 365],
+            ["include"],
+            None,
+            None,
+        )[2]
+
+    assert count(["include"]) == "1 dataset"
+    assert count([]) == "0 datasets"
+
+
+def test_chat_link_variant_unticks_both_include_boxes(monkeypatch):
+    """A link for a variant shows only datasets with that variant; a link for
+    wild-type samples, which no option matches, keeps the defaults."""
+    monkeypatch.setattr(analysis, "_all_underlying_variants", ["Pkd1", "Pkd2"])
+    result = analysis.apply_url_filters("?underlying_variant=pkd1")
+    assert result[3:6] == (["Pkd1"], [], [])
+    result = analysis.apply_url_filters("?underlying_variant=wild-type")
+    assert all(value is no_update for value in result[3:6])
 
 
 def _caption_data():
