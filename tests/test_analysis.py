@@ -582,9 +582,10 @@ def test_summary_table_matches_violin_box(monkeypatch, tpm):
 
     data = pd.DataFrame({"genotype": "WT", "TPM": tpm})
     monkeypatch.setattr(analysis, "_get_tpm_data", lambda *a: data.copy())
-    args = list(_table_args())
-    args[0] = ["WT"]
-    _, _, table, _ = analysis.update_table("PRJNA1", ["Lcn2"], *args, "no")
+    _, types, sexes, ages = _table_args()
+    _, _, table, _ = analysis.update_table(
+        "PRJNA1", ["Lcn2"], ["WT"], types, sexes, ages, "no"
+    )
     cells = table[1].children[0].children[1:]
     shown = [cell.children[0].children for cell in cells]
 
