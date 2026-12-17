@@ -13,6 +13,7 @@ A log of changes made by AI agents in this project, newest first.
 - `content/about/methodology.md`: documents the quartile method and the whisker rule.
 - `assets/style.css`: inline code takes the color of the surrounding text. The new text has the first inline code on the About page, and Bootstrap's pink failed pa11y's contrast check there (3.82:1; 4.5:1 is needed).
 - `tests/test_tpm_violin_plot_plotly.py`, `tests/test_analysis.py`: box quartiles against pandas for n = 2 and n = 5, table against plot, whiskers with an outlier, a group without samples, and Q1/Q3 in the hover box (browser test). They fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
 - (Agent: Claude Opus 5.5)
 
 ---
