@@ -12,6 +12,8 @@ A log of changes made by AI agents in this project, newest first.
 - `assets/accessibility.js`: the new checkbox gets the same role and accessible-name fixes as the other single checkboxes.
 - `content/about/user-guide.md`: describes the checkbox.
 - `tests/test_analysis.py`: the variant filter on an in-memory SQLite table (CI has no database), clearing all variants, and chat links.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: dropdown fix copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- `assets/style.css`: the "Show all datasets" link-style button, shown after opening a chat link, uses the same color as the site's other links. The theme's color had 2.4:1 contrast on white (WCAG AA needs 4.5:1).
 - (Agent: Claude Opus 5.5)
 
 ---

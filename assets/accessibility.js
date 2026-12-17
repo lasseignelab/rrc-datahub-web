@@ -21,21 +21,23 @@
         "underlying-variant-select": "underlying-variant-label",
     };
 
-    // Dash 4 renders dcc.Dropdown as a <button> whose own aria-labelledby
-    // points only at its value spans, so it is announced as e.g. "Yes,
-    // button". Prepend the visible label's id instead of skipping elements
-    // that already have aria-labelledby, so the name becomes "Add statistics
-    // Yes" (WCAG 1.3.1 / 2.5.3 / 4.1.2).
+    // Dash 4 renders dcc.Dropdown as a plain <button> named by its value
+    // spans, so it is announced as e.g. "Yes, button". Expose it as a select
+    // (role="combobox") instead: the visible label is the name and the
+    // selection is the value. A name that lists the selection cannot match
+    // the visible text (axe label-content-name-mismatch), because long
+    // selections are cut off with an ellipsis (WCAG 1.3.1 / 2.5.3 / 4.1.2).
     function applyLabels() {
         Object.keys(LABEL_MAP).forEach(function (id) {
             var el = document.getElementById(id);
             if (!el) { return; }
-            var labelId = LABEL_MAP[id];
-            var current = (el.getAttribute("aria-labelledby") || "")
-                .split(/\s+/).filter(Boolean);
-            if (current.indexOf(labelId) === 0) { return; }
-            current = current.filter(function (ref) { return ref !== labelId; });
-            el.setAttribute("aria-labelledby", [labelId].concat(current).join(" "));
+            if (el.matches("button.dash-dropdown") &&
+                el.getAttribute("role") !== "combobox") {
+                el.setAttribute("role", "combobox");
+            }
+            if (el.getAttribute("aria-labelledby") !== LABEL_MAP[id]) {
+                el.setAttribute("aria-labelledby", LABEL_MAP[id]);
+            }
         });
     }
 
@@ -117,6 +119,12 @@
                 span.textContent = "Clear selection";
                 a.appendChild(span);
             }
+            // It sits inside the dropdown, so its text would be read as part of
+            // the selection. It is mouse-only (not focusable); the opened
+            // list's "Deselect All" is the keyboard and screen reader route.
+            if (a.getAttribute("aria-hidden") !== "true") {
+                a.setAttribute("aria-hidden", "true");
+            }
         });
     }
 
@@ -180,8 +188,8 @@
     }
 
     // aria-labelledby is also watched: React rewrites it when a dropdown's
-    // value changes, which would drop the prepended label. applyLabels()
-    // only writes when the label id is missing, so this cannot loop.
+    // value changes, which would undo the label. applyLabels() only writes
+    // when the attribute differs, so this cannot loop.
     var observer = new MutationObserver(applyAll);
     observer.observe(document.documentElement, {
         childList: true,
