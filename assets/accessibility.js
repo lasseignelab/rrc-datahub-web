@@ -58,6 +58,7 @@
         "include-unknown-age",
         "include-unknown-sex",
         "include-unknown-variant",
+        "include-wildtype-only",
         "plot-age-select",
         "plot-sample-type-select",
         "plot-sex-select",
@@ -72,6 +73,7 @@
         "include-unknown-age",
         "include-unknown-sex",
         "include-unknown-variant",
+        "include-wildtype-only",
         "require-wildtype",
     ];
 

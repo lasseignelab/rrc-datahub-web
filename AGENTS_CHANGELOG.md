@@ -6,6 +6,16 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-17
 
+### Analysis page lists wild-type-only datasets (issue #89, branch `feature/fix-missing-human-dataset`)
+- Problem: the Analysis table showed 23 of 24 datasets (9 of 10 human) with no filters changed. PRJNA1207576 was loaded correctly, but all 6 of its samples are `wild-type`, a value deliberately left out of the Underlying variant options (nearly every dataset has wild-type controls, so it would match almost everything). No option or "Include datasets with..." box could match it, and chat links to it opened an empty table.
+- `pages/analysis.py`: new checkbox "Include datasets only containing wild-type samples" (`include-wildtype-only`) under the Underlying variant filter, checked by default. It matches datasets in which every sample is wild-type, so the variant options behave as before. It is a checkbox, not a dropdown option, because wild-type is not a variant. The filter's SQL condition moved to `_variant_condition()`. Chat links that name a variant uncheck it, like the "Not provided" box.
+- `assets/accessibility.js`: the new checkbox gets the same role and accessible-name fixes as the other single checkboxes.
+- `content/about/user-guide.md`: describes the checkbox.
+- `tests/test_analysis.py`: the variant filter on an in-memory SQLite table (CI has no database), clearing all variants, and chat links.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: dropdown fix copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- `assets/style.css`: the "Show all datasets" link-style button, shown after opening a chat link, uses the same color as the site's other links. The theme's color had 2.4:1 contrast on white (WCAG AA needs 4.5:1).
+- (Agent: Claude Opus 5.5)
+
 ### Violin plot quartiles match the summary table and CSV (branch `feature/fix-violin-quartiles`, issue #115)
 - Problem: Plotly calculated the violin plot's Q1 and Q3 in the browser with its default method (R's `quantile(type = 5)`), while the table and CSV used pandas (type 7). For values 1 and 2 the plot showed 1.00 and 2.00, the table 1.25 and 1.75.
 - `components/tpm_violin_plot_plotly.py`: new `quartiles()` (pandas' default method), used by the plot and by `update_table` in `pages/analysis.py`. The box is now drawn from these values instead of from the samples. Whiskers keep Plotly's 1.5 IQR rule but use the new quartiles, so in small groups they can end at a different sample. Table and CSV values, p-values, max, median and min are unchanged.

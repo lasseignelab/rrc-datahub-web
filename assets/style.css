@@ -51,6 +51,14 @@ a {
 color: var(--teal-deep);
 }
 
+/* Buttons styled as links match the links. The theme's own link color is too
+   light on white (2.4:1; WCAG AA needs 4.5:1). */
+.btn-link {
+    --bs-btn-color: var(--teal-deep);
+    --bs-btn-hover-color: var(--teal-deep);
+    --bs-btn-active-color: var(--teal-deep);
+}
+
 a:focus-visible,
 button:focus-visible {
 outline: 2px solid var(--uab-green);
