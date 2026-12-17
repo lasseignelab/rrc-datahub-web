@@ -44,6 +44,7 @@ from components.tpm_violin_plot_plotly import (
     DEFAULT_COLORS,
     SUBTITLE_SEPARATOR,
     plot_tpm_violin_plotly,
+    quartiles,
     stat_result,
     stat_summary,
 )
@@ -3032,9 +3033,9 @@ def update_table(
         .agg(
             n=("log_tpm", "count"),
             Max=("log_tpm", "max"),
-            Q3=("log_tpm", lambda x: x.quantile(0.75)),
+            Q3=("log_tpm", lambda x: quartiles(x)[2]),
             Median=("log_tpm", "median"),
-            Q1=("log_tpm", lambda x: x.quantile(0.25)),
+            Q1=("log_tpm", lambda x: quartiles(x)[0]),
             Min=("log_tpm", "min"),
         )
         .reset_index()
