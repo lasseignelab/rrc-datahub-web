@@ -4,6 +4,19 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-17
+
+### Violin plot quartiles match the summary table and CSV (branch `feature/fix-violin-quartiles`, issue #115)
+- Problem: Plotly calculated the violin plot's Q1 and Q3 in the browser with its default method (R's `quantile(type = 5)`), while the table and CSV used pandas (type 7). For values 1 and 2 the plot showed 1.00 and 2.00, the table 1.25 and 1.75.
+- `components/tpm_violin_plot_plotly.py`: new `quartiles()` (pandas' default method), used by the plot and by `update_table` in `pages/analysis.py`. The box is now drawn from these values instead of from the samples. Whiskers keep Plotly's 1.5 IQR rule but use the new quartiles, so in small groups they can end at a different sample. Table and CSV values, p-values, max, median and min are unchanged.
+- `assets/plot_tooltip.js`: the hover box takes Q3, median and Q1 from the box trace, because the violin trace still holds Plotly's own quartiles.
+- `content/about/methodology.md`: documents the quartile method and the whisker rule.
+- `assets/style.css`: inline code takes the color of the surrounding text. The new text has the first inline code on the About page, and Bootstrap's pink failed pa11y's contrast check there (3.82:1; 4.5:1 is needed).
+- `tests/test_tpm_violin_plot_plotly.py`, `tests/test_analysis.py`: box quartiles against pandas for n = 2 and n = 5, table against plot, whiskers with an outlier, a group without samples, and Q1/Q3 in the hover box (browser test). They fail on the old code.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-15
 
 ### Merge `develop` (About page wording, then zoomed plot hover tooltips) into `feature/fix-chat-gene-case`

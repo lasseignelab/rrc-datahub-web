@@ -61,7 +61,13 @@ directions).
 #### Statistics
 
 Violin plots show log₁₀(TPM + 1); heatmaps show log₂(TPM + 1), z-scored per
-gene. Group comparisons are chosen automatically from the number of groups
+gene. In violin plots, the inner box spans the first (Q1) to third (Q3) quartile
+with a line at the median, and its whiskers reach the furthest samples within
+1.5 times the interquartile range of the box. Quartiles in the plot, table, and
+CSV download are calculated on log₁₀(TPM + 1) with linear interpolation between
+samples (the pandas default, equivalent to R's `quantile(type = 7)`).
+
+Group comparisons are chosen automatically from the number of groups
 plotted: the two-sided Mann-Whitney U test (2 groups) or the Kruskal-Wallis
 test (3 or more groups). In heatmaps, each gene is tested separately and
 p-values are adjusted across the genes plotted with the Benjamini-Hochberg
