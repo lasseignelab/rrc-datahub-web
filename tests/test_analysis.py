@@ -1,5 +1,6 @@
 """Tests for the Analysis page's chat-link handling (pages/analysis.py)."""
 
+import pytest
 from dash import no_update
 
 from app import app  # noqa: F401  # registers pages before pages.analysis is imported
@@ -572,6 +573,25 @@ def test_update_table_one_gene_keeps_group_summary(monkeypatch):
     header = [th.children for th in table[0].children.children]
     assert header[0] == "Group (n)"
     assert _heading_text(heading)[0] == "Lcn2 expression by group"
+
+
+@pytest.mark.parametrize("tpm", [[9.0, 99.0], [0.0, 3.0, 8.0, 20.0, 70.0]])
+def test_summary_table_matches_violin_box(monkeypatch, tpm):
+    """The table (and so the CSV) shows the quartiles the plot draws."""
+    import pandas as pd  # pylint: disable=import-outside-toplevel
+
+    data = pd.DataFrame({"genotype": "WT", "TPM": tpm})
+    monkeypatch.setattr(analysis, "_get_tpm_data", lambda *a: data.copy())
+    args = list(_table_args())
+    args[0] = ["WT"]
+    _, _, table, _ = analysis.update_table("PRJNA1", ["Lcn2"], *args, "no")
+    cells = table[1].children[0].children[1:]
+    shown = [cell.children[0].children for cell in cells]
+
+    fig = analysis.plot_tpm_violin_plotly(data, group_col="genotype")
+    violin, box = fig.data[0], fig.data[1]
+    drawn = [max(violin.y), box.q3[0], box.median[0], box.q1[0], min(violin.y)]
+    assert shown == [f"{value:.4f}" for value in drawn]
 
 
 def test_heatmap_caption_explains_hidden_track():
