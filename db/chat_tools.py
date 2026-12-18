@@ -124,6 +124,42 @@ def find_datasets(
         session.close()
 
 
+def datasets_with_matching_samples(
+    bioprojects: list[str],
+    filters: Mapping[str, list[str]] | None = None,
+    min_age_days: float | None = None,
+    max_age_days: float | None = None,
+) -> set[str]:
+    """Return the given datasets that have a sample matching every filter.
+
+    Each filter lists the values to accept for one sample field (matched
+    case-insensitively); a sample must match one value of every filter and
+    overlap the age bounds. This is the rule the Analysis page's dataset
+    table uses, so a dataset missing from the result would be hidden there.
+    """
+    accessions = {bioproject.strip().upper() for bioproject in bioprojects}
+    conditions = [
+        func.upper(Dataset.bioproject).in_(sorted(accessions)),
+        *_age_conditions(min_age_days, max_age_days),
+    ]
+    for name, values in (filters or {}).items():
+        lowered = [str(value).lower() for value in values if value]
+        if lowered:
+            conditions.append(func.lower(_field(name)).in_(lowered))
+    session = SessionLocal()
+    try:
+        rows = (
+            session.query(func.upper(Dataset.bioproject))
+            .join(Sample, Sample.dataset_id == Dataset.id)
+            .filter(and_(*conditions))
+            .distinct()
+            .all()
+        )
+        return {bioproject for (bioproject,) in rows}
+    finally:
+        session.close()
+
+
 def describe_dataset(bioproject: str) -> dict:
     """Return a dataset's sample count and per-field value breakdowns."""
     session = SessionLocal()
