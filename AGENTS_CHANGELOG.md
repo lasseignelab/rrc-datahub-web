@@ -4,6 +4,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-18
+
+### Render database statistics rebuilt after an upload (branch `feature/analyze-after-db-upload`)
+- Problem: after loading a new database with the gene search index, production queries were still slow. Running the Alembic migrations locally updates Postgres's planner statistics, but `pg_dump`/`pg_restore` does not carry them over, so the restored Render tables had none and the planner picked plans that skipped the index.
+- `etl/db_upload.sh`: runs `vacuumdb --dbname="$RENDER_DATABASE_URL" --analyze-in-stages` after `pg_restore` (usable statistics within seconds, then refined). It runs even when `pg_restore` reports errors, since `--clean` often reports harmless ones; the script exits with the restore's status if that failed, otherwise the analyze step's. Added a header comment.
+- `AGENTS.md` ("Updating the Render database"): explains the analyze step, lists `vacuumdb` with the required tools, and gives the command for a restore done by hand.
+- Checked: `vacuumdb --analyze-in-stages` against the local database exits 0 (warnings only for shared system catalogs a non-superuser cannot analyze); with stand-in `pg_restore`/`vacuumdb` commands, vacuumdb runs in all four success/failure combinations and the exit status is as described. A full restore into a scratch database was not run because the local database user cannot create databases.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-17
 
 ### Analysis page lists wild-type-only datasets (issue #89, branch `feature/fix-missing-human-dataset`)
