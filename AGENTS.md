@@ -41,6 +41,7 @@ Follow these steps in order to get the project running locally.
 
 - At the start of every session, read [AGENTS_CHANGELOG.md](AGENTS_CHANGELOG.md) to understand the recent history of changes in this project.
 - After making any change to this project, append an entry to [AGENTS_CHANGELOG.md](AGENTS_CHANGELOG.md) describing what was changed and why. Use the date `YYYY-MM-DD` and group changes under it. Add new entries at the top, below the header. Because multiple agents work in this project, identify yourself in each entry by noting the agent name/model that made the change.
+- Before changing `db/models.py`, a migration or what `etl/load.py` writes, check the change against [Schema design](#schema-design-check-the-normal-forms). If it would break a normal form, stop and tell the user before writing any code.
 - **Before every commit and push**: run the full test suite (`pytest --headless`), MegaLinter (Docker command below), and pa11y (`npm run a11y` with the app running). All three must pass with zero errors before committing or pushing. Fix any failures first.
 
 Dash + Plotly web application for the RRC DataHub. Built in Python, served via Flask/Gunicorn, backed by a PostgreSQL database.
@@ -175,6 +176,26 @@ Then apply all migrations to create the tables:
 source venv/bin/activate
 alembic upgrade head
 ```
+
+### Schema design: check the normal forms
+
+Check every change to a table, or to what is stored in it, against the first three normal forms **before writing code**. This applies to people and AI agents.
+
+| Normal form | Rule | Warning sign |
+|---|---|---|
+| First (1NF) | One value per cell | Joining values with a separator (`"SRR1; SRR2"`), splitting a column when reading it, numbered columns (`run_1`, `run_2`), or widening a column so it can hold a list |
+| Second (2NF) | With a composite key, every other column depends on the whole key | Adding `gene_name` to `sample_gene`: it depends only on `gene_id` |
+| Third (3NF) | Non-key columns depend only on the key, not on each other | Adding `bioproject` to `sample`: it is already determined by `dataset_id` |
+
+If one row needs several values for something, put them in a child table with a foreign key, one row per value. For example, a sample sequenced in several runs needs a `run` table with a `sample_id` column, not a list of runs in `sample`.
+
+If a change would break a normal form:
+
+1. Stop, and say which form it breaks and why.
+2. Propose a design that keeps it.
+3. Break it only if the team agrees (for example, for a measured speed problem), and explain the reason in the migration's docstring and the pull request.
+
+Existing exception, not a pattern to copy: `sample.fastq_ftp` and `sample.fastq_md5` hold every FASTQ file of a run (up to three), separated by `;`.
 
 ### Query functions
 

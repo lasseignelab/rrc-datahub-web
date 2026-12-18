@@ -4,6 +4,16 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-17
+
+### Normal form check added to AGENTS.md (branch `feature/fix-automatic-sample-counts`)
+- Problem: combining sequencing runs stored several run accessions in one `sample.run` cell, which breaks first normal form. Nothing in the project guidance warned about it.
+- `AGENTS.md`: new "Schema design: check the normal forms" section under Database (1NF-3NF, warning signs, what to do instead), and a rule for AI agents to stop and tell the user before writing code that would break a normal form.
+- The joined run columns on this branch are not fixed yet.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-16
 
 ### Analysis page dropdowns exposed as comboboxes (branch `feature/add-skip-to-main-content-links`)
