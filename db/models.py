@@ -16,12 +16,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import NUMRANGE
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
-# Joins the run accessions of a sample sequenced in several runs (Sample.run).
-# Not a comma, because the accessions are shown in tables downloaded as CSV.
-RUN_SEPARATOR = "; "
-
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
     """Shared declarative base for all ORM models."""
@@ -43,8 +38,9 @@ class Dataset(Base):
 class Sample(Base):
     """One row per biological sample (BioSample) within a BioProject dataset.
 
-    A sample sequenced in several SRA runs is still one row: etl/load.py
-    combines the runs, and ``run`` lists every accession ("SRR1; SRR2").
+    A sample sequenced in several SRA runs is still one row, with one Run row
+    per run. bases, spots, size_mb, avg_length and the dates describe all of
+    the sample's runs together (see etl/load.py).
     """
 
     __tablename__ = "sample"
@@ -53,7 +49,6 @@ class Sample(Base):
     dataset_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("dataset.id"), nullable=False, index=True
     )
-    run: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     biosample: Mapped[str | None] = mapped_column(String(20))
     sample_name: Mapped[str | None] = mapped_column(String(100))
     experiment: Mapped[str | None] = mapped_column(String(20))
@@ -68,10 +63,6 @@ class Sample(Base):
     library_layout: Mapped[str | None] = mapped_column(String(10))
     platform: Mapped[str | None] = mapped_column(String(50))
     model: Mapped[str | None] = mapped_column(String(100))
-    fastq_ftp: Mapped[str | None] = mapped_column(Text)
-    fastq_md5: Mapped[str | None] = mapped_column(Text)
-    run_hash: Mapped[str | None] = mapped_column(Text)
-    read_hash: Mapped[str | None] = mapped_column(Text)
     tax_id: Mapped[int | None] = mapped_column(Integer)
     scientific_name: Mapped[str | None] = mapped_column(String(100))
     source_name: Mapped[str | None] = mapped_column(String(200))
@@ -87,11 +78,54 @@ class Sample(Base):
     treatment: Mapped[str | None] = mapped_column(String(200))
     treatment_group: Mapped[str | None] = mapped_column(String(200))
 
+    runs: Mapped[list["Run"]] = relationship(back_populates="sample")
+
     def __repr__(self) -> str:
         """Return a developer-readable representation."""
         return (
-            f"Sample(id={self.id!r}, run={self.run!r}, dataset_id={self.dataset_id!r})"
+            f"Sample(id={self.id!r}, biosample={self.biosample!r},"
+            f" dataset_id={self.dataset_id!r})"
         )
+
+
+class Run(Base):
+    """One row per SRA sequencing run of a sample."""
+
+    __tablename__ = "run"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sample_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("sample.id"), nullable=False, index=True
+    )
+    run: Mapped[str] = mapped_column(String(20), unique=True, nullable=False)
+    run_hash: Mapped[str | None] = mapped_column(String(32))
+    read_hash: Mapped[str | None] = mapped_column(String(32))
+
+    sample: Mapped[Sample] = relationship(back_populates="runs")
+    fastq_files: Mapped[list["FastqFile"]] = relationship(back_populates="run")
+
+    def __repr__(self) -> str:
+        """Return a developer-readable representation."""
+        return f"Run(id={self.id!r}, run={self.run!r}, sample_id={self.sample_id!r})"
+
+
+class FastqFile(Base):
+    """One row per FASTQ file of a run (paired-end runs have two or three)."""
+
+    __tablename__ = "fastq_file"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("run.id"), nullable=False, index=True
+    )
+    ftp: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    md5: Mapped[str | None] = mapped_column(String(32))
+
+    run: Mapped[Run] = relationship(back_populates="fastq_files")
+
+    def __repr__(self) -> str:
+        """Return a developer-readable representation."""
+        return f"FastqFile(id={self.id!r}, ftp={self.ftp!r}, run_id={self.run_id!r})"
 
 
 class Gene(Base):
