@@ -30,6 +30,44 @@ DEFAULT_COLORS = [
 # How close, in px, the pointer must be to a sample's point to hover it.
 HOVER_DISTANCE_PX = 3
 
+# Whiskers reach the furthest sample within this many IQRs of the box
+# (Plotly's own rule for box plots).
+WHISKER_IQR_MULTIPLE = 1.5
+
+
+def quartiles(values: Sequence[float] | pd.Series) -> tuple[float, float, float]:
+    """Return (Q1, median, Q3), interpolated linearly between samples.
+
+    This is pandas' default method, the same as R's ``quantile(type = 7)``.
+    The violin plot, summary table and CSV all use it; Plotly's own quartiles
+    (R's type 5) differ, most visibly in small groups.
+    """
+    q1, median, q3 = pd.Series(values, dtype=float).quantile([0.25, 0.5, 0.75])
+    return float(q1), float(median), float(q3)
+
+
+def _box_summary(values: np.ndarray) -> dict[str, list[float]]:
+    """Return the ``go.Box`` arguments that draw one group's box.
+
+    They are lists because Plotly takes one entry per box. An empty group
+    gives empty lists, which draw nothing.
+    """
+    if len(values) == 0:
+        return {"q1": [], "median": [], "q3": [], "lowerfence": [], "upperfence": []}
+    q1, median, q3 = quartiles(values)
+    reach = WHISKER_IQR_MULTIPLE * (q3 - q1)
+    # An interpolated quartile can lie beyond every sample within reach; the
+    # whisker then ends at the box rather than inside it.
+    lower = min(q1, float(values[values >= q1 - reach].min()))
+    upper = max(q3, float(values[values <= q3 + reach].max()))
+    return {
+        "q1": [q1],
+        "median": [median],
+        "q3": [q3],
+        "lowerfence": [lower],
+        "upperfence": [upper],
+    }
+
 
 def _wrap_group_label(label: str, width: int = 20) -> str:
     """Wrap long group labels without removing any of their text."""
@@ -109,8 +147,8 @@ def plot_tpm_violin_plotly(
 
         fig.add_trace(
             go.Box(
-                x=np.full(n, i),
-                y=grp_data,
+                x=[i] if n else [],
+                **_box_summary(grp_data),
                 name=name,
                 marker_color=color,
                 line_color="black",

@@ -4,6 +4,68 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-18
+
+### Merge `develop` (plot-genes pause, wild-type-only datasets, violin quartiles, combobox fixes) into `feature/multiple-url-genes`
+- `pages/analysis.py`: `update_selectors` conflicted. Develop added a `plot-genes` output (the genes sent straight to the plot after a dataset change); this branch added the gene dropdown's options. Both are kept, in the order value, options, `plot-genes`. Both are needed: if the dropdown cleared a value that arrived before its options, develop's pick-pause callback would copy the empty selection to `plot-genes` and empty the plot.
+- `tests/test_analysis.py`: import conflict resolved to develop's list (which already includes `pytest`); develop's `plot-genes` test unpacks the new options output.
+- `AGENTS_CHANGELOG.md`: both sides kept.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-17
+
+### Analysis page lists wild-type-only datasets (issue #89, branch `feature/fix-missing-human-dataset`)
+- Problem: the Analysis table showed 23 of 24 datasets (9 of 10 human) with no filters changed. PRJNA1207576 was loaded correctly, but all 6 of its samples are `wild-type`, a value deliberately left out of the Underlying variant options (nearly every dataset has wild-type controls, so it would match almost everything). No option or "Include datasets with..." box could match it, and chat links to it opened an empty table.
+- `pages/analysis.py`: new checkbox "Include datasets only containing wild-type samples" (`include-wildtype-only`) under the Underlying variant filter, checked by default. It matches datasets in which every sample is wild-type, so the variant options behave as before. It is a checkbox, not a dropdown option, because wild-type is not a variant. The filter's SQL condition moved to `_variant_condition()`. Chat links that name a variant uncheck it, like the "Not provided" box.
+- `assets/accessibility.js`: the new checkbox gets the same role and accessible-name fixes as the other single checkboxes.
+- `content/about/user-guide.md`: describes the checkbox.
+- `tests/test_analysis.py`: the variant filter on an in-memory SQLite table (CI has no database), clearing all variants, and chat links.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: dropdown fix copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- `assets/style.css`: the "Show all datasets" link-style button, shown after opening a chat link, uses the same color as the site's other links. The theme's color had 2.4:1 contrast on white (WCAG AA needs 4.5:1).
+- (Agent: Claude Opus 5.5)
+
+### Violin plot quartiles match the summary table and CSV (branch `feature/fix-violin-quartiles`, issue #115)
+- Problem: Plotly calculated the violin plot's Q1 and Q3 in the browser with its default method (R's `quantile(type = 5)`), while the table and CSV used pandas (type 7). For values 1 and 2 the plot showed 1.00 and 2.00, the table 1.25 and 1.75.
+- `components/tpm_violin_plot_plotly.py`: new `quartiles()` (pandas' default method), used by the plot and by `update_table` in `pages/analysis.py`. The box is now drawn from these values instead of from the samples. Whiskers keep Plotly's 1.5 IQR rule but use the new quartiles, so in small groups they can end at a different sample. Table and CSV values, p-values, max, median and min are unchanged.
+- `assets/plot_tooltip.js`: the hover box takes Q3, median and Q1 from the box trace, because the violin trace still holds Plotly's own quartiles.
+- `content/about/methodology.md`: documents the quartile method and the whisker rule.
+- `assets/style.css`: inline code takes the color of the surrounding text. The new text has the first inline code on the About page, and Bootstrap's pink failed pa11y's contrast check there (3.82:1; 4.5:1 is needed).
+- `tests/test_tpm_violin_plot_plotly.py`, `tests/test_analysis.py`: box quartiles against pandas for n = 2 and n = 5, table against plot, whiskers with an outlier, a group without samples, and Q1/Q3 in the hover box (browser test). They fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- (Agent: Claude Opus 5.5)
+
+---
+
+## 2026-12-16
+
+### Heatmap redraws when genes are added (branch `feature/fix-heatmap-gene-updates`)
+- Problem: adding ABCA11P, ABCA12 and ABCA13 to a heatmap of ABAT and ABCA1 (PRJNA1091688) left the old two-gene heatmap in place, and picking 30 or more genes from the dropdown never drew one. Two causes, both in `pages/analysis.py`:
+  - **Symbols with several Ensembl IDs.** 484 human and 311 mouse gene symbols have more than one Ensembl gene ID (e.g. ABCA11P, CD99), so each sample has several TPM rows for them. `build_expression_matrix` raised "Each sample must have one TPM value per gene", the plot and table callbacks returned HTTP 500, and the page kept the old plot without a message. `_get_heatmap_data`, `_get_tpm_data` and `_get_tpm_range` now sum TPM per sample and symbol in SQL (`_symbol_tpm`). Violin plots, their table and p-values change for these symbols: they used to count each sample once per Ensembl ID.
+  - **One redraw per click.** Every pick queued a full heatmap and table, and the final plot waited behind the outdated ones (about 15 seconds for 45 genes on the 110 runs of PRJNA1225177 with the development server; now under 2). The plot and table read the new `plot-genes` store, which a clientside callback sets once the gene selection has been unchanged for 0.6 seconds (`_GENE_PICK_PAUSE_MS`). `update_selectors` sets it directly, so dataset changes and links draw at once.
+- `tests/test_analysis.py`: query tests on an in-memory SQLite database with a two-ID symbol, a test that a dataset change passes the genes straight to the plot, and a browser test that 30 quick picks give one redraw. All four new tests fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- Not changed: `gene_expression_summary` in `db/chat_tools.py` still counts each Ensembl ID as a sample for these symbols.
+- (Agent: Claude Opus 5.5)
+
+### Analysis page dropdowns exposed as comboboxes (branch `feature/add-skip-to-main-content-links`)
+- Problem: axe DevTools reported `label-content-name-mismatch` (WCAG 2.5.3) on five multi-select dropdowns (Scientific name, Sex, Underlying variant, Sample type, Groups). Their accessible name listed the selection, which can't match the visible text: Dash puts the count in a different order and long selections are cut off with an ellipsis. The rule is off by default in axe-core, so pa11y and default axe runs don't report it.
+- `assets/accessibility.js`: `applyLabels()` gives every Analysis dropdown `role="combobox"` with its visible label as the name; the selection is exposed as the value. The clear (x) icon is `aria-hidden` so "Clear selection" isn't read as part of the value.
+- `tests/test_accessibility.py` (new): role and name of all 11 dropdowns, and that they survive a new, long multi-selection.
+- Verified: 270/270 tests; with dropdowns closed, axe WCAG 2.0-2.2 A/AA and HTML_CodeSniffer WCAG2AA report no errors on the running Analysis page.
+- (Agent: Claude Opus 5.5)
+
+### Skip link is the first Tab stop after navbar navigation (branch `feature/add-skip-to-main-content-links`)
+- Problem: the skip link was on every page, but it was the first Tab stop only when a page was opened by URL. Dash swaps pages without a reload, so after a navbar click focus stayed on the clicked link, past the skip link (WCAG 2.4.1).
+- `assets/page_focus.js` (new): when an internal link opens a page (including the one already open), focus moves to `#page-top`. Links to a section (`/about#...`) are still focused by `anchor-scroll.js`; back/forward is left to the browser.
+- `app.py`: `#page-top`, an empty, visually hidden focus target before the skip link (not a tab stop itself).
+- `tests/test_skip_link.py` (new): the skip link is first, visible and works on all four pages, by URL, navbar click, navbar Enter and a click on the open page's own navbar link; About menu links still focus their section.
+- Verified: 268/268 tests; axe 0 violations on all four pages (without the Bootstrap theme, which was unavailable in the test environment). MegaLinter and pa11y still need a run before committing.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-15
 
 ### Merge `develop` (zoomed plot hover tooltips) into `feature/multiple-url-genes`
@@ -22,6 +84,25 @@ A log of changes made by AI agents in this project, newest first.
 - `pages/analysis.py`: `update_selectors` now also sends the gene options (the genes it selects) with the value (`allow_duplicate`, `prevent_initial_call="initial_duplicate"`), so the value never arrives without its options.
 - `tests/test_analysis.py`: the value and options are returned together, on first load from a link and on a later dataset change.
 - Checked on six cold starts of the local app: `?gene=Pkd2` and `?gene=Pkd1+Pkd2` plotted on the first load every time, with no browser console errors (before the fix, three of four cold starts failed).
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (About page wording, then zoomed plot hover tooltips) into `feature/fix-chat-gene-case`
+- Conflicts in this changelog only, both times: both sides kept.
+- (Agent: Claude Opus 5.5)
+
+### Data chat looks up a named gene's expression first (branch `feature/fix-chat-gene-case`)
+- Problem: "What dataset for studying CFTR" filtered `underlying_variant = CFTR`, reported no match, and only offered to check expression as a follow-up. The filters example in the tool schema was `{"underlying_variant": "Pkd1"}`, the only place a gene symbol appeared, and the system prompt said nothing about questions that name a gene.
+- `components/chat_assistant.py`: the system prompt explains that `underlying_variant` is the PKD gene a model carries, not the genes measured, and adds rules for questions that name a gene: call `gene_expression_summary` first unless the user asks about mutant or model samples, check `underlying_variant`/`genotype` in the same turn, and answer from whichever has results instead of offering the other as a follow-up. The filters example is now `{"sex": "female", "tissue": "kidney"}`, and `find_datasets` says its filters match metadata only.
+- `components/chat_assistant.py`: the system prompt also tells the model to write for researchers and never show field, tool or parameter names (e.g. `underlying_variant`) in answers, with plain-word replacements ("PKD model gene", "species", "sample type").
+- `tests/test_chat_assistant.py`: tests for the prompt rules and the filters example.
+- Checked with one live question on the local database: the model called `gene_expression_summary`, then `list_field_values` for `underlying_variant` and `genotype`, and answered with the CFTR expression table and a note that no dataset models CFTR. After the plain-words rule, the CFTR answer and a "Pkd2 models in female mice" answer contained no field names.
+- (Agent: Claude Opus 5.5)
+
+### Data chat finds human genes whose mouse symbol differs only in case (branch `feature/fix-chat-gene-case`)
+- Problem: on Render the chat said VCAM1 had no human expression, while locally it answered. `db/gene_search.py` `resolve_gene` matched case-insensitively through `{name.lower(): name}` built from a set, so human `VCAM1` and mouse `Vcam1` collided and the winner depended on set order, which changes with each process's hash seed. A gunicorn worker that picked `Vcam1` then filtered on "Homo sapiens" and found nothing, even when the exact human symbol was typed. 17,235 gene names have case variants like this.
+- `db/gene_search.py`: an exact spelling is used as typed; other casings resolve to the first variant in sorted order; the typo fallback also searches in sorted order. Answers no longer differ between processes.
+- `db/chat_tools.py`: `gene_expression_summary` matches every case variant (`lower(gene_name) = ...`, served by the `ix_gene_gene_name_lower` index), groups by spelling too, and names the spelling in each group, so a species filter narrows the result instead of emptying it. `components/chat_assistant.py`: the tool description says so.
+- `tests/test_chat_tools.py`: tests for the exact spelling, case-variant resolution, agreement across six hash seeds in separate processes, and the summary's case-insensitive filter. The three that target the bug fail on the old code.
 - (Agent: Claude Opus 5.5)
 
 ### Plot hover details no longer cut off when zoomed (branch `feature/improve-zoomed-plot-legibility`)

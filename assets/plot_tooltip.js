@@ -139,13 +139,17 @@
             lines.push((axis.text || "Value") + ": " + point.y.toFixed(DECIMALS));
             return lines.join("<br>");
         }
-        // Plotly's computed statistics: the ones the box is drawn from.
-        var stats = ((plotEl.calcdata || [])[index] || [])[0];
-        if (!stats) { return ""; }
+        // Max and min come from the violin. The quartiles come from its box,
+        // the next trace: Python sets them (tpm_violin_plot_plotly.py) to match
+        // the summary table, while the violin's own use Plotly's method.
+        var calc = plotEl.calcdata || [];
+        var stats = (calc[index] || [])[0];
+        var box = (calc[index + 1] || [])[0];
+        if (!stats || !box) { return ""; }
         lines.push(axis.text);
         [
-            ["Max", stats.max], ["Q3", stats.q3], ["Median", stats.med],
-            ["Q1", stats.q1], ["Min", stats.min]
+            ["Max", stats.max], ["Q3", box.q3], ["Median", box.med],
+            ["Q1", box.q1], ["Min", stats.min]
         ].forEach(function (stat) {
             if (typeof stat[1] === "number") {
                 lines.push(stat[0] + ": " + stat[1].toFixed(DECIMALS));

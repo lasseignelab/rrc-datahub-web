@@ -22,6 +22,9 @@ app.index_string = build_index_string()
 
 app.layout = html.Div(
     [
+        # Focused by assets/page_focus.js after a link opens a page, so
+        # the next Tab reaches the skip link. Not a tab stop itself.
+        html.Div(id="page-top", tabIndex=-1, className="visually-hidden"),
         html.A("Skip to main content", href="#main-content", className="skip-nav"),
         navbar(),
         html.Main(page_container, id="main-content"),
