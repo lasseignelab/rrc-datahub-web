@@ -22,7 +22,7 @@ def test_parse_url_filters_round_trips_chat_links():
     """A link built by the chat assistant parses back to the same settings."""
     url = build_analysis_link(
         ["prjna2", "PRJNA1", "PRJNA2"],
-        gene="Pkd1",
+        genes=["Pkd1", "Pkd2"],
         scientific_name=["Mus musculus"],
         sex=["female"],
         sample_type=["kidney (whole)"],
@@ -30,6 +30,7 @@ def test_parse_url_filters_round_trips_chat_links():
         max_age_days=182.5,
     )
     parsed = analysis._parse_url_filters(url.split("?", 1)[1])
+    assert analysis._url_gene_candidates(url.split("?", 1)[1]) == ["Pkd1", "Pkd2"]
     assert parsed["datasets"] == ["PRJNA2", "PRJNA1"]
     assert parsed["scientific_name"] == ["Mus musculus"]
     assert parsed["sex"] == ["female"]
@@ -349,7 +350,7 @@ def _heatmap_rows(n_per_group=6, genes=("Pkd1", "Lcn2", "Kap")):
 
 
 def test_url_gene_candidates_accepts_lists_and_repeats():
-    """?gene= takes one gene, a comma list, or repeats; order kept, no dupes."""
+    """?gene= takes one gene, a list, or repeats; order kept, no dupes."""
     assert analysis._url_gene_candidates("?gene=Pkd1") == ["Pkd1"]
     assert analysis._url_gene_candidates("?gene=Pkd1,%20Pkd2&gene=Lcn2&gene=Pkd1") == [
         "Pkd1",
@@ -358,6 +359,24 @@ def test_url_gene_candidates_accepts_lists_and_repeats():
     ]
     assert analysis._url_gene_candidates("") == []
     assert analysis._url_gene_candidates("?datasets=PRJNA1") == []
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "?gene=Pkd1,Pkd2,Lcn2",
+        "?gene=Pkd1;Pkd2;Lcn2",
+        "?gene=Pkd1+Pkd2+Lcn2",
+        "?gene=Pkd1%20Pkd2%20Lcn2",
+        "?gene=Pkd1%2C%20Pkd2%3B%20Lcn2",
+        "?gene=Pkd1&gene=Pkd2;Lcn2",
+        "?gene=Pkd1,,Pkd2,%20,Lcn2,",
+        "?gene=Pkd1,pkd1,Pkd2,PKD1,Lcn2",
+    ],
+)
+def test_url_gene_candidates_accepts_every_list_separator(query):
+    """?gene= splits on commas, semicolons and spaces, like a pasted list."""
+    assert analysis._url_gene_candidates(query) == ["Pkd1", "Pkd2", "Lcn2"]
 
 
 def test_as_gene_list_handles_string_list_and_empty():
@@ -877,6 +896,29 @@ def test_url_genes_still_preselected(monkeypatch):
     assert genes == ["Pkd1", "Pkd2"]
 
 
+@pytest.mark.parametrize(
+    "current, url, applied",
+    [
+        ([], "?gene=Pkd1,Pkd2", False),  # first load from a link
+        (["Pkd1", "Pkd2"], "", True),  # later dataset change
+    ],
+)
+def test_selected_genes_sent_with_matching_options(monkeypatch, current, url, applied):
+    """The gene value and options go out together.
+
+    Dash 4's dropdown drops a value missing from its options; when the value
+    arrived before update_gene_search's options, the first load from a
+    ?gene= link selected nothing and plotted nothing.
+    """
+    _stub_selector_queries(monkeypatch)
+    monkeypatch.setattr(
+        analysis, "_resolve_url_genes", lambda url, bp=None: ["Pkd1", "Pkd2"]
+    )
+    genes, options, *_ = analysis.update_selectors("PRJNA1", current, url, applied)
+    assert genes == ["Pkd1", "Pkd2"]
+    assert [option["value"] for option in options] == genes
+
+
 def test_url_genes_use_the_spelling_of_the_selected_dataset(monkeypatch):
     """A link with mouse casing ("pkd1", "Pkd2") opens a human dataset with
     the human genes selected, instead of dropping them."""
@@ -1088,9 +1130,7 @@ def test_pasted_genes_outside_the_dataset_are_not_added(monkeypatch):
 def test_pasted_list_reports_dataset_misses_apart_from_unknown_names(monkeypatch):
     """Real genes missing from the dataset are listed apart from non-genes."""
     _stub_gene_table(monkeypatch, ["Pkd1", "Umod"], dataset_genes=["Pkd1"])
-    value, search, status = analysis.add_pasted_genes(
-        "Pkd1 umod AppApoe", "PRJNA1", []
-    )
+    value, search, status = analysis.add_pasted_genes("Pkd1 umod AppApoe", "PRJNA1", [])
     assert value == ["Pkd1"]
     assert search == ""
     assert status == (
@@ -1241,7 +1281,7 @@ def test_violin_data_counts_each_sample_once():
 def test_update_selectors_sends_plot_the_selected_genes(monkeypatch):
     """After a dataset change the plot gets the genes without the pause."""
     _stub_selector_queries(monkeypatch)
-    selected, plotted, *_ = analysis.update_selectors(
+    selected, _options, plotted, *_ = analysis.update_selectors(
         "PRJNA1", ["Pkd1", "Pkd2"], "", True
     )
     assert selected == plotted == ["Pkd1", "Pkd2"]
