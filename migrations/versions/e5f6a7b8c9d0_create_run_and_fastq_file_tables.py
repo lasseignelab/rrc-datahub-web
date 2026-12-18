@@ -26,9 +26,6 @@ down_revision: Union[str, Sequence[str], None] = "c3d4e5f6a7b8"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# Separator of the files in the old sample.fastq_ftp and sample.fastq_md5.
-_FILE_SEPARATOR = ";"
-
 
 def upgrade() -> None:
     """Create run and fastq_file, move the run data and drop it from sample."""
@@ -61,15 +58,16 @@ def upgrade() -> None:
         " SELECT id, run, run_hash, read_hash FROM sample ORDER BY id"
     )
     # Files and checksums are paired by position; ORDINALITY keeps the order.
+    # The old sample.fastq_ftp and sample.fastq_md5 separated files with ";".
     op.execute(
-        f"""
+        """
         INSERT INTO fastq_file (run_id, ftp, md5)
         SELECT run.id, file.ftp, NULLIF(file.md5, '')
         FROM sample
         JOIN run ON run.sample_id = sample.id
         CROSS JOIN LATERAL unnest(
-            string_to_array(sample.fastq_ftp, '{_FILE_SEPARATOR}'),
-            string_to_array(COALESCE(sample.fastq_md5, ''), '{_FILE_SEPARATOR}')
+            string_to_array(sample.fastq_ftp, ';'),
+            string_to_array(COALESCE(sample.fastq_md5, ''), ';')
         ) WITH ORDINALITY AS file(ftp, md5, position)
         WHERE file.ftp IS NOT NULL AND file.ftp <> ''
         ORDER BY run.id, file.position
@@ -106,7 +104,7 @@ def downgrade() -> None:
         "sample", sa.Column("read_hash", sa.String(length=32), nullable=True)
     )
     op.execute(
-        f"""
+        """
         UPDATE sample SET
             run = run.run,
             run_hash = run.run_hash,
@@ -116,8 +114,8 @@ def downgrade() -> None:
         FROM run
         LEFT JOIN (
             SELECT run_id,
-                   string_agg(ftp, '{_FILE_SEPARATOR}' ORDER BY id) AS ftp,
-                   string_agg(COALESCE(md5, ''), '{_FILE_SEPARATOR}' ORDER BY id)
+                   string_agg(ftp, ';' ORDER BY id) AS ftp,
+                   string_agg(COALESCE(md5, ''), ';' ORDER BY id)
                        AS md5
             FROM fastq_file GROUP BY run_id
         ) files ON files.run_id = run.id
