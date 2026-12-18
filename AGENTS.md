@@ -187,7 +187,7 @@ Check every change to a table, or to what is stored in it, against the first thr
 | Second (2NF) | With a composite key, every other column depends on the whole key | Adding `gene_name` to `sample_gene`: it depends only on `gene_id` |
 | Third (3NF) | Non-key columns depend only on the key, not on each other | Adding `bioproject` to `sample`: it is already determined by `dataset_id` |
 
-If one row needs several values for something, put them in a child table with a foreign key, one row per value. For example, a sample sequenced in several runs needs a `run` table with a `sample_id` column, not a list of runs in `sample`.
+If one row needs several values for something, put them in a child table with a foreign key, one row per value. For example, a sample sequenced in several runs has one row per run in `run` (with `sample_id`), and each FASTQ file of a run has one row in `fastq_file` (with `run_id`).
 
 If a change would break a normal form:
 
@@ -195,7 +195,7 @@ If a change would break a normal form:
 2. Propose a design that keeps it.
 3. Break it only if the team agrees (for example, for a measured speed problem), and explain the reason in the migration's docstring and the pull request.
 
-Existing exception, not a pattern to copy: `sample.fastq_ftp` and `sample.fastq_md5` hold every FASTQ file of a run (up to three), separated by `;`.
+If a value is needed in a combined form for display, such as a sample's runs as `SRR1; SRR2`, join it in the query (for example with `string_agg`), not in the table.
 
 ### Query functions
 

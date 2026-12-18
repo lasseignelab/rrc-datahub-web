@@ -4,6 +4,19 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-18
+
+### Runs and FASTQ files in their own tables (branch `feature/fix-automatic-sample-counts`)
+- Problem: the first version of this fix (2026-12-15) stored all runs of a sample in one cell (`sample.run` = "SRR1; SRR2", same for the hashes and FASTQ columns), which breaks first normal form. `sample.fastq_ftp` and `sample.fastq_md5` already broke it on `develop`: 293 of 458 runs listed 2 or 3 files in one cell.
+- `migrations/versions/e5f6a7b8c9d0_*.py` replaces `d4e5f6a7b8c9` (widen run columns), which was never deployed. New `run` table (`id`, `sample_id`, `run`, `run_hash`, `read_hash`; one row per SRA run) and `fastq_file` table (`id`, `run_id`, `ftp`, `md5`; one row per file). Existing rows are moved before the five columns are dropped from `sample`. The downgrade moves them back, and stops with an error if a sample has several runs.
+- `db/models.py`: `Run` and `FastqFile` models with relationships; `RUN_SEPARATOR` moved to `pages/analysis.py`, since runs are only joined for display.
+- `etl/load.py`: one `sample` row per BioSample with one `run` row per run and one `fastq_file` row per file (the load stops if a run lists a different number of files and checksums). `bases`, `spots`, `size_mb`, `avg_length` and the dates stay in `sample`, combined across runs as before; the app does not read them. TPM is still the read-weighted mean of a sample's runs.
+- `pages/analysis.py`: heatmap sample labels are the sample's runs joined in the query (`string_agg`, "SRR1; SRR2"); the combined-runs note counts samples with more than one `run` row.
+- `AGENTS.md`: the FASTQ exception is removed; combined values for display are joined in the query, not stored.
+- `tests/test_load.py`: per-run columns are left out of the sample row; FASTQ files are split and paired with their checksums.
+- Deploy: `alembic upgrade head`, then `python -m etl.load` (a reload is required to combine the runs), then copy the database to Render.
+- (Agent: Claude Opus 5.5)
+
 ## 2026-12-17
 
 ### Normal form check added to AGENTS.md (branch `feature/fix-automatic-sample-counts`)
@@ -45,6 +58,7 @@ A log of changes made by AI agents in this project, newest first.
 - `tests/test_load.py` (new); `tests/test_downloads.py`: Samples (n) must add up to SAMPLE_COUNT.
 - Checked with a full load into a scratch PostgreSQL database: 397 samples (61 combined), stored TPM matches the source files, pytest passes (259). Not run: MegaLinter, pa11y.
 - Deploy: `alembic upgrade head`, then `python -m etl.load` (a reload is required), then copy the database to Render.
+- Superseded on 2026-12-18: runs and FASTQ files now have their own tables (see that entry); migration `d4e5f6a7b8c9` was replaced.
 - (Agent: Claude Opus 5.5)
 
 ### Merge `develop` (About page wording, then zoomed plot hover tooltips) into `feature/fix-chat-gene-case`
