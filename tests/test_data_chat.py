@@ -2,6 +2,7 @@
 
 import time
 
+import pytest
 from dash import dcc, html, no_update
 from dash.testing.wait import until
 from selenium.webdriver.common.keys import Keys
@@ -159,6 +160,63 @@ def test_render_log_hides_empty_log_and_renders_markdown_replies():
     assert disclaimer_hidden is False
     assert new_hidden is False
     assert _find_all(children[1], dcc.Markdown)
+
+
+@pytest.mark.parametrize(
+    "reply, expected",
+    [
+        ("### Best overall options\n- PRJNA1", "**Best overall options**\n- PRJNA1"),
+        ("# Title #\ntext", "**Title**\ntext"),
+        ("## ", ""),
+        ("Summary\n===\nmore", "**Summary**\nmore"),
+        ("Summary\n---\nmore", "**Summary**\n\n---\nmore"),
+    ],
+)
+def test_headings_as_bold_converts_headings(reply, expected):
+    """Markdown headings in a reply become bold lines."""
+    assert data_chat.headings_as_bold(reply) == expected
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "#hashtag and ####### seven hashes",
+        "```\n# a code comment\n```",
+        "    # indented code",
+        "text\n\n---\n\nmore",  # horizontal rule
+        "- item\n---",  # rule after a list, not a heading
+        "| a | b |\n|---|---|\n| 1 | 2 |",  # table
+    ],
+)
+def test_headings_as_bold_leaves_other_markdown_alone(reply):
+    """Only headings change; code, rules, lists and tables are kept."""
+    assert data_chat.headings_as_bold(reply) == reply
+
+
+def test_reply_headings_do_not_reach_the_page_outline(dash_duo, monkeypatch):
+    """A reply with headings adds no h1-h6 to the home page (axe
+    heading-order: the page's only heading before the chat is its H1)."""
+    from app import app
+
+    monkeypatch.setattr(
+        data_chat,
+        "answer_question",
+        lambda _history, _question: "### Best overall options\n\n- PRJNA1\n\n"
+        "## More\n\nText",
+    )
+    dash_duo.start_server(app)
+    box = dash_duo.wait_for_element("#data-chat-input")
+    box.send_keys("Which datasets?", Keys.ENTER)
+    dash_duo.wait_for_contains_text(
+        ".data-chat-assistant", "Best overall options", timeout=10
+    )
+    assert not dash_duo.find_elements(
+        ".data-chat-log h1, .data-chat-log h2, .data-chat-log h3, "
+        ".data-chat-log h4, .data-chat-log h5, .data-chat-log h6"
+    )
+    assert dash_duo.find_element(".data-chat-assistant strong").text == (
+        "Best overall options"
+    )
 
 
 def test_render_log_shows_searching_message_while_pending():
