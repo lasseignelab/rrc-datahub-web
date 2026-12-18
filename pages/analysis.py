@@ -23,7 +23,8 @@ from dash import (
     html,
     no_update,
 )
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, func, literal_column, or_, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 
 from components.collapsible_section import collapsible_section
 from components.footer import footer
@@ -48,7 +49,28 @@ from components.tpm_violin_plot_plotly import (
     stat_summary,
 )
 from db.connection import SessionLocal
-from db.models import RUN_SEPARATOR, Dataset, Gene, Sample, SampleGene
+from db.models import Dataset, Gene, Run, Sample, SampleGene
+
+# Joins the run accessions of a sample sequenced in several runs, for display
+# only (the heatmap's sample labels). Not a comma, because the labels are
+# shown in tables downloaded as CSV.
+RUN_SEPARATOR = "; "
+
+
+def _sample_runs_subquery():
+    """Return (sample_id, runs) with each sample's run accessions joined."""
+    return (
+        select(
+            Run.sample_id,
+            func.string_agg(
+                Run.run,
+                aggregate_order_by(literal_column(f"'{RUN_SEPARATOR}'"), Run.run),
+            ).label("runs"),
+        )
+        .group_by(Run.sample_id)
+        .subquery()
+    )
+
 
 dash.register_page(
     __name__,
@@ -962,10 +984,11 @@ def _get_heatmap_data(
     age filter shows). Same dataset and plot filters as _get_tpm_data.
     """
     session = SessionLocal()
+    runs = _sample_runs_subquery()
     try:
         query = (
             session.query(
-                Sample.run,
+                runs.c.runs,
                 Gene.gene_name,
                 SampleGene.tpm,
                 Sample.genotype,
@@ -974,6 +997,7 @@ def _get_heatmap_data(
                 func.upper(Sample.age_range),
                 Sample.age_raw,
             )
+            .join(runs, runs.c.sample_id == Sample.id)
             .join(SampleGene, SampleGene.sample_id == Sample.id)
             .join(Gene, Gene.id == SampleGene.gene_id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
@@ -2499,15 +2523,18 @@ def _count_combined_samples(bioproject: str) -> tuple[int, int]:
     """Return (samples combined from several runs, all samples) in a dataset."""
     session = SessionLocal()
     try:
-        runs = (
-            session.query(Sample.run)
+        run_counts = (
+            session.query(func.count(Run.id))
+            .select_from(Sample)
+            .join(Run, Run.sample_id == Sample.id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
             .filter(Dataset.bioproject == bioproject)
+            .group_by(Sample.id)
             .all()
         )
     finally:
         session.close()
-    return sum(RUN_SEPARATOR in run for (run,) in runs), len(runs)
+    return sum(count > 1 for (count,) in run_counts), len(run_counts)
 
 
 @callback(
