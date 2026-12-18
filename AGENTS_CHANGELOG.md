@@ -4,6 +4,30 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-18
+
+### Data chat replies no longer add headings to the home page (branch `feature/multiple-url-genes`)
+- Problem: axe DevTools reported "Heading levels should only increase by one" on the home page after a chat answer. The model wrote Markdown headings (e.g. `### Best overall options`), `dcc.Markdown` rendered them as real `<h3>`s, and the only heading before the chat is the page's hidden `<h1>`. Any level would also have put chat sections into screen readers' list of page headings.
+- `components/data_chat.py`: new `headings_as_bold()` turns Markdown headings in assistant replies (`#`–`######`, and text over `===`/`---` underlines) into bold lines before rendering. Fenced and indented code, horizontal rules, lists and tables are left alone.
+- `components/chat_assistant.py`: the system prompt asks for bold lead-in lines instead of Markdown headings.
+- `tests/test_data_chat.py`: conversion cases, cases that must not change, and a browser test that a reply with `###` and `##` leaves no `h1`–`h6` in the chat log (fails without the fix). `tests/test_chat_assistant.py`: the prompt rule.
+- Checked with a live answer in the browser: no headings in the chat log, the model used bold lead-ins, and the page outline reads H1, H2, H3.
+- (Agent: Claude Opus 5.5)
+
+### Data chat links open several genes when an answer compares them (branch `feature/multiple-url-genes`)
+- `components/chat_assistant.py`: `build_analysis_link` and the `analysis_link` tool take `genes` (a list) instead of one `gene`. Several genes go in one comma-separated `?gene=` parameter, which the Analysis page opens as a heatmap; names are deduplicated ignoring case and capped at `MAX_LINK_GENES` (50, the heatmap's limit). The system prompt tells the model to pass every gene the answer compares or lists, and gives a "Compare Pkd1, Pkd2 and Lcn2…" link example.
+- `tests/test_chat_assistant.py`: tests for a multi-gene link (order, deduplication, blanks), the 50-gene cap, and the prompt rule; existing tests use `genes=`. `tests/test_analysis.py`: the chat-link round-trip test now checks two genes parse back from the URL.
+- Checked with two live questions on the local database: "Compare Pkd1, Pkd2 and Lcn2 expression in PRJNA342113" linked `?gene=Pkd1%2CPkd2%2CLcn2`, and a VCAM1-only question linked just `?gene=VCAM1`.
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (plot-genes pause, wild-type-only datasets, violin quartiles, combobox fixes) into `feature/multiple-url-genes`
+- `pages/analysis.py`: `update_selectors` conflicted. Develop added a `plot-genes` output (the genes sent straight to the plot after a dataset change); this branch added the gene dropdown's options. Both are kept, in the order value, options, `plot-genes`. Both are needed: if the dropdown cleared a value that arrived before its options, develop's pick-pause callback would copy the empty selection to `plot-genes` and empty the plot.
+- `tests/test_analysis.py`: import conflict resolved to develop's list (which already includes `pytest`); develop's `plot-genes` test unpacks the new options output.
+- `AGENTS_CHANGELOG.md`: both sides kept.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-17
 
 ### Analysis page lists wild-type-only datasets (issue #89, branch `feature/fix-missing-human-dataset`)
@@ -57,6 +81,24 @@ A log of changes made by AI agents in this project, newest first.
 ---
 
 ## 2026-12-15
+
+### Merge `develop` (zoomed plot hover tooltips) into `feature/multiple-url-genes`
+- Conflict in this changelog only: both sides kept.
+- (Agent: Claude Opus 5.5)
+
+### Analysis page `?gene=` accepts any gene list separator (branch `feature/multiple-url-genes`)
+- `pages/analysis.py`: `_url_gene_candidates` already took comma lists and repeated `?gene=` parameters; it now splits with `_split_gene_list`, the same splitter as a list pasted into the gene search box, so commas, semicolons and spaces (`?gene=Pkd1+Pkd2`, `?gene=Pkd1%20Pkd2`, `?gene=Pkd1;Pkd2`) all work, and a name repeated in another casing is kept once.
+- `tests/test_analysis.py`: parametrized test covering each separator, mixed separators with repeated parameters, empty entries, and casing duplicates.
+- Checked in a browser on the local database: each form selects the genes and draws the heatmap.
+- (Agent: Claude Opus 5.5)
+
+### Analysis page plots `?gene=` links on the first load (branch `feature/multiple-url-genes`)
+- Problem: opening an Analysis link with `?gene=` often showed the genes in Gene selection but no plot ("Type a gene name…"), usually on the first load after the server started; reloading plotted it. Logging the callbacks showed `update_selectors` returned the URL genes, yet the one `update_plot` call that followed got an empty gene list.
+- Cause: on load, `update_selectors` sets the gene dropdown's value and `update_gene_search` sets its options, as separate requests. Dash 4's dropdown drops a value that is not among its options, so when the value arrived first the browser cleared it, and the plot ran with no genes.
+- `pages/analysis.py`: `update_selectors` now also sends the gene options (the genes it selects) with the value (`allow_duplicate`, `prevent_initial_call="initial_duplicate"`), so the value never arrives without its options.
+- `tests/test_analysis.py`: the value and options are returned together, on first load from a link and on a later dataset change.
+- Checked on six cold starts of the local app: `?gene=Pkd2` and `?gene=Pkd1+Pkd2` plotted on the first load every time, with no browser console errors (before the fix, three of four cold starts failed).
+- (Agent: Claude Opus 5.5)
 
 ### Merge `develop` (About page wording, then zoomed plot hover tooltips) into `feature/fix-chat-gene-case`
 - Conflicts in this changelog only, both times: both sides kept.

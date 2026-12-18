@@ -23,6 +23,7 @@ changes and reloads in the same browser tab.
 """
 
 import logging
+import re
 from typing import Any
 
 from dash import (
@@ -230,6 +231,61 @@ def render_queue(queue):
     return "Up next: " + " · ".join(queue), False, False
 
 
+# Markdown headings: "# Title" up to "###### Title" (optionally closed with
+# #s), and setext underlines ("===" or "---" under a line of text).
+_ATX_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
+_SETEXT_UNDERLINE = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
+_CODE_FENCE = re.compile(r"^ {0,3}(```|~~~)")
+# Lines that start a list item, quote or table row; a "---" under one of
+# these is a horizontal rule, not a heading underline.
+_NOT_PARAGRAPH = re.compile(r"^ {0,3}([-*+>|]|\d+[.)])")
+
+
+def headings_as_bold(markdown: str) -> str:
+    """Return the reply with its Markdown headings turned into bold lines.
+
+    A reply's headings would land in the home page's outline right after
+    its only H1, so a "### Best options" reply broke the heading order
+    (axe: heading levels should only increase by one) and added the chat's
+    sections to screen readers' list of page headings. Bold text keeps the
+    look without the structure. Lines inside fenced code are left alone.
+    """
+    lines = markdown.split("\n")
+    out: list[str] = []
+    in_code = False
+    for index, line in enumerate(lines):
+        if _CODE_FENCE.match(line):
+            in_code = not in_code
+            out.append(line)
+            continue
+        if in_code:
+            out.append(line)
+            continue
+        heading = _ATX_HEADING.match(line)
+        if heading:
+            text = (heading.group(1) or "").strip()
+            out.append(f"**{text}**" if text else "")
+            continue
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+        if (
+            line.strip()
+            and not _NOT_PARAGRAPH.match(line)
+            and _SETEXT_UNDERLINE.match(following)
+        ):
+            # The text above "===" or "---" is a heading; keep a "---"
+            # as a horizontal rule after it, drop a "===".
+            out.append(f"**{line.strip()}**")
+            if following.strip().startswith("-"):
+                out.append("")
+            continue
+        if _SETEXT_UNDERLINE.match(line) and line.strip().startswith("="):
+            previous = lines[index - 1] if index else ""
+            if previous.strip() and not _NOT_PARAGRAPH.match(previous):
+                continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def _message(speaker: str, body, class_name: str) -> html.Div:
     """One entry in the conversation log."""
     return html.Div(
@@ -270,7 +326,9 @@ def render_log(history, pending=None):
             entries.append(
                 _message(
                     "Data assistant",
-                    dcc.Markdown(turn["content"], link_target="_self"),
+                    dcc.Markdown(
+                        headings_as_bold(turn["content"]), link_target="_self"
+                    ),
                     "data-chat-assistant",
                 )
             )
