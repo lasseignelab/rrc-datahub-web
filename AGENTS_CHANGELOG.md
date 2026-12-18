@@ -6,6 +6,12 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-18
 
+### Data chat links open several genes when an answer compares them (branch `feature/multiple-url-genes`)
+- `components/chat_assistant.py`: `build_analysis_link` and the `analysis_link` tool take `genes` (a list) instead of one `gene`. Several genes go in one comma-separated `?gene=` parameter, which the Analysis page opens as a heatmap; names are deduplicated ignoring case and capped at `MAX_LINK_GENES` (50, the heatmap's limit). The system prompt tells the model to pass every gene the answer compares or lists, and gives a "Compare Pkd1, Pkd2 and Lcn2…" link example.
+- `tests/test_chat_assistant.py`: tests for a multi-gene link (order, deduplication, blanks), the 50-gene cap, and the prompt rule; existing tests use `genes=`. `tests/test_analysis.py`: the chat-link round-trip test now checks two genes parse back from the URL.
+- Checked with two live questions on the local database: "Compare Pkd1, Pkd2 and Lcn2 expression in PRJNA342113" linked `?gene=Pkd1%2CPkd2%2CLcn2`, and a VCAM1-only question linked just `?gene=VCAM1`.
+- (Agent: Claude Opus 5.5)
+
 ### Merge `develop` (plot-genes pause, wild-type-only datasets, violin quartiles, combobox fixes) into `feature/multiple-url-genes`
 - `pages/analysis.py`: `update_selectors` conflicted. Develop added a `plot-genes` output (the genes sent straight to the plot after a dataset change); this branch added the gene dropdown's options. Both are kept, in the order value, options, `plot-genes`. Both are needed: if the dropdown cleared a value that arrived before its options, develop's pick-pause callback would copy the empty selection to `plot-genes` and empty the plot.
 - `tests/test_analysis.py`: import conflict resolved to develop's list (which already includes `pytest`); develop's `plot-genes` test unpacks the new options output.

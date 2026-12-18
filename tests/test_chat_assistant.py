@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from urllib.parse import parse_qs
 
 import httpx2
 import openai
@@ -109,7 +110,9 @@ def test_history_is_trimmed_and_starts_with_user(monkeypatch):
 
 def test_tool_calls_are_run_and_results_sent_back(monkeypatch):
     """A tool call is dispatched and its result returned to the model."""
-    call = _tool_call("call_1", "analysis_link", {"datasets": ["prjna1"], "gene": None})
+    call = _tool_call(
+        "call_1", "analysis_link", {"datasets": ["prjna1"], "genes": None}
+    )
     requests = _install_fake_client(
         monkeypatch,
         [_choice(tool_calls=[call], finish_reason="tool_calls"), _choice("Done.")],
@@ -227,7 +230,7 @@ def test_build_analysis_link_encodes_filters():
     """Analysis links are URL-encoded so Markdown links cannot break."""
     url = chat_assistant.build_analysis_link(
         [" prjna1 ", "PRJNA2", "prjna1"],
-        gene="Pkd1",
+        genes=["Pkd1"],
         sample_type=["kidney (whole)"],
         min_age_days=30,
     )
@@ -237,6 +240,30 @@ def test_build_analysis_link_encodes_filters():
     )
     assert " " not in url and "(" not in url
     assert chat_assistant.build_analysis_link([]) == "/analysis"
+
+
+def test_build_analysis_link_lists_several_genes():
+    """Several genes go in one comma list, deduplicated, in the given order."""
+    url = chat_assistant.build_analysis_link(
+        ["PRJNA1"], genes=["Pkd1", " Pkd2 ", "pkd1", "", "Lcn2"]
+    )
+    assert url == "/analysis?gene=Pkd1%2CPkd2%2CLcn2&datasets=PRJNA1"
+
+
+def test_build_analysis_link_caps_genes_at_the_heatmap_limit():
+    """A link never selects more genes than the heatmap can draw."""
+    genes = [f"Gene{number}" for number in range(chat_assistant.MAX_LINK_GENES + 5)]
+    url = chat_assistant.build_analysis_link(["PRJNA1"], genes=genes)
+    listed = parse_qs(url.split("?", 1)[1])["gene"][0].split(",")
+    assert listed == genes[: chat_assistant.MAX_LINK_GENES]
+
+
+def test_prompt_asks_for_every_gene_in_the_link():
+    """The model is told to pass all compared genes, not only the first."""
+    prompt = chat_assistant.SYSTEM_PROMPT
+    assert "pass every gene the answer compares or lists" in prompt
+    tools = {tool["function"]["name"]: tool for tool in chat_assistant.TOOLS}
+    assert "genes" in str(tools["analysis_link"])
 
 
 def test_prompt_sends_gene_questions_to_expression_first():

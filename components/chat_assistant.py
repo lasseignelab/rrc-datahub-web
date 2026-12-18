@@ -40,6 +40,9 @@ MAX_TOOL_ITERATIONS = 8
 # Only the most recent turns are replayed, so a long session cannot grow the
 # request (and its cost) without bound.
 MAX_HISTORY_MESSAGES = 20
+# Most genes one Analysis link selects; matches the heatmap's limit
+# (pages/analysis._MAX_HEATMAP_GENES), beyond which it shows no plot.
+MAX_LINK_GENES = 50
 
 NOT_CONFIGURED_MESSAGE = (
     "The data assistant isn't configured yet (missing or invalid API key)."
@@ -108,14 +111,17 @@ if it is, report those datasets too.
 that a gene is missing from underlying_variant as the answer, and do not \
 offer the expression check as a follow-up: do it.
 
-When an answer names datasets or a gene, end it with a link to the Analysis \
+When an answer names datasets or genes, end it with a link to the Analysis \
 page (/analysis). Always get the link from analysis_link and never write an \
 Analysis URL yourself. Pass analysis_link the datasets your answer names \
-(most relevant first), the gene if there is one, and the scientific_name, \
-sex, underlying_variant, sample_type and age filters you searched with, so the \
-Analysis page opens with the same dataset filters selected. Write the link as \
-relative Markdown, e.g. [View Pkd1 plots for these datasets](/analysis?...), \
-using the url exactly as analysis_link returns it.
+(most relevant first), the genes the answer is about, and the \
+scientific_name, sex, underlying_variant, sample_type and age filters you \
+searched with, so the Analysis page opens with the same dataset filters \
+selected. One gene opens a violin plot; several genes open one heatmap that \
+compares them, so pass every gene the answer compares or lists, not just the \
+first. Write the link as relative Markdown, e.g. [View Pkd1 plots for these \
+datasets](/analysis?...) or [Compare Pkd1, Pkd2 and Lcn2 in these \
+datasets](/analysis?...), using the url exactly as analysis_link returns it.
 
 Keep answers short and readable: lead with the direct answer, then a \
 compact table or list when there are several datasets or groups. Report \
@@ -132,7 +138,7 @@ platform".\
 
 def build_analysis_link(
     datasets: list[str],
-    gene: str | None = None,
+    genes: list[str] | None = None,
     scientific_name: list[str] | None = None,
     sex: list[str] | None = None,
     underlying_variant: list[str] | None = None,
@@ -141,15 +147,24 @@ def build_analysis_link(
     max_age_days: float | None = None,
 ) -> str:
     """Return a relative /analysis URL that opens with the given dataset limit,
-    gene and dataset filters. pages/analysis.py parses these parameters
-    (_parse_url_filters); the parameter names must stay in step with it.
+    genes and dataset filters. pages/analysis.py parses these parameters
+    (_parse_url_filters, _url_gene_candidates); the parameter names must stay
+    in step with it.
+
+    Several genes go in one comma-separated ?gene= parameter, which the
+    Analysis page opens as a heatmap; one gene opens a violin plot. Names
+    are deduplicated ignoring case and capped at MAX_LINK_GENES.
 
     Built here, not by the model, so values with spaces or symbols are
     always URL-encoded and the Markdown link cannot break.
     """
     params: list[tuple[str, str]] = []
-    if gene and gene.strip():
-        params.append(("gene", gene.strip()))
+    gene_names: dict[str, str] = {}
+    for name in genes or []:
+        if name and name.strip():
+            gene_names.setdefault(name.strip().lower(), name.strip())
+    if gene_names:
+        params.append(("gene", ",".join(list(gene_names.values())[:MAX_LINK_GENES])))
     accessions = [d.strip().upper() for d in datasets if d and d.strip()]
     if accessions:
         params.append(("datasets", ",".join(dict.fromkeys(accessions))))
@@ -285,7 +300,8 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
         "analysis_link",
         "Build the link to the Analysis page (/analysis) for an answer. It "
         "opens with its dataset table limited to `datasets`, the first of "
-        "them selected for plotting, `gene` selected, and its dataset filters "
+        "them selected for plotting, `genes` selected (one gene: violin plot; "
+        "several: a heatmap comparing them), and its dataset filters "
         "set to the values given here. Only these filters exist on the Analysis "
         "page; leave out others (e.g. genotype or tissue). Use exact values "
         "as returned by list_field_values.",
@@ -295,7 +311,11 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
                 "description": "BioProject accessions the answer names, most "
                 "relevant first.",
             },
-            "gene": {"type": "string", "description": "Gene symbol to plot."},
+            "genes": {
+                **_VALUE_LIST_SCHEMA,
+                "description": "Gene symbols to plot: every gene the answer "
+                f"is about, most relevant first (at most {MAX_LINK_GENES}).",
+            },
             "scientific_name": {
                 **_VALUE_LIST_SCHEMA,
                 "description": 'Species values to select, e.g. ["Mus musculus"].',

@@ -22,7 +22,7 @@ def test_parse_url_filters_round_trips_chat_links():
     """A link built by the chat assistant parses back to the same settings."""
     url = build_analysis_link(
         ["prjna2", "PRJNA1", "PRJNA2"],
-        gene="Pkd1",
+        genes=["Pkd1", "Pkd2"],
         scientific_name=["Mus musculus"],
         sex=["female"],
         sample_type=["kidney (whole)"],
@@ -30,6 +30,7 @@ def test_parse_url_filters_round_trips_chat_links():
         max_age_days=182.5,
     )
     parsed = analysis._parse_url_filters(url.split("?", 1)[1])
+    assert analysis._url_gene_candidates(url.split("?", 1)[1]) == ["Pkd1", "Pkd2"]
     assert parsed["datasets"] == ["PRJNA2", "PRJNA1"]
     assert parsed["scientific_name"] == ["Mus musculus"]
     assert parsed["sex"] == ["female"]
