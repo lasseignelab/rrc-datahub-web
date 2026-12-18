@@ -6,6 +6,26 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-18
 
+### Merge `develop` (multi-gene chat links, `?gene=` separators and first-load plotting, chat headings) into `feature/fix-automatic-sample-counts`
+- Conflict in this changelog only: both sides kept. `components/chat_assistant.py`, `pages/analysis.py` and `tests/test_analysis.py` merged without conflicts.
+- (Agent: Claude Opus 5.5)
+
+### Merge `develop` (wild-type-only datasets, violin quartiles, heatmap gene updates) into `feature/fix-automatic-sample-counts`
+- Conflicts: this changelog (both kept), the `pages/analysis.py` imports, and `tests/test_analysis.py` (both sides' tests kept).
+- `develop` now sums TPM per gene symbol with `group_by(Sample.id, Gene.gene_name)`, so the heatmap's run labels moved out of that query into a second one (see the next entry).
+- (Agent: Claude Opus 5.5)
+
+### Runs and FASTQ files in their own tables (branch `feature/fix-automatic-sample-counts`)
+- Problem: the first version of this fix (2026-12-15) stored all runs of a sample in one cell (`sample.run` = "SRR1; SRR2", same for the hashes and FASTQ columns), which breaks first normal form. `sample.fastq_ftp` and `sample.fastq_md5` already broke it on `develop`: 293 of 458 runs listed 2 or 3 files in one cell.
+- `migrations/versions/e5f6a7b8c9d0_*.py` replaces `d4e5f6a7b8c9` (widen run columns), which was never deployed. New `run` table (`id`, `sample_id`, `run`, `run_hash`, `read_hash`; one row per SRA run) and `fastq_file` table (`id`, `run_id`, `ftp`, `md5`; one row per file). Existing rows are moved before the five columns are dropped from `sample`. The downgrade moves them back, and stops with an error if a sample has several runs.
+- `db/models.py`: `Run` and `FastqFile` models with relationships; `RUN_SEPARATOR` moved to `pages/analysis.py`, since runs are only joined for display.
+- `etl/load.py`: one `sample` row per BioSample with one `run` row per run and one `fastq_file` row per file (the load stops if a run lists a different number of files and checksums). `bases`, `spots`, `size_mb`, `avg_length` and the dates stay in `sample`, combined across runs as before; the app does not read them. TPM is still the read-weighted mean of a sample's runs.
+- `pages/analysis.py`: heatmap sample labels are the sample's runs, read with a second query and joined for display ("SRR1; SRR2"), so they work with `develop`'s per-gene TPM sums and its SQLite tests; the combined-runs note counts samples with more than one `run` row. `tests/test_analysis.py`: `develop`'s SQLite fixture adds a `run` row per sample.
+- `AGENTS.md`: the FASTQ exception is removed; combined values for display are joined in the query, not stored.
+- `tests/test_load.py`: per-run columns are left out of the sample row; FASTQ files are split and paired with their checksums.
+- Deploy: `alembic upgrade head`, then `python -m etl.load` (a reload is required to combine the runs), then copy the database to Render.
+- (Agent: Claude Opus 5.5)
+
 ### Data chat replies no longer add headings to the home page (branch `feature/multiple-url-genes`)
 - Problem: axe DevTools reported "Heading levels should only increase by one" on the home page after a chat answer. The model wrote Markdown headings (e.g. `### Best overall options`), `dcc.Markdown` rendered them as real `<h3>`s, and the only heading before the chat is the page's hidden `<h1>`. Any level would also have put chat sections into screen readers' list of page headings.
 - `components/data_chat.py`: new `headings_as_bold()` turns Markdown headings in assistant replies (`#`–`######`, and text over `===`/`---` underlines) into bold lines before rendering. Fenced and indented code, horizontal rules, lists and tables are left alone.
@@ -29,6 +49,12 @@ A log of changes made by AI agents in this project, newest first.
 ---
 
 ## 2026-12-17
+
+### Normal form check added to AGENTS.md (branch `feature/fix-automatic-sample-counts`)
+- Problem: combining sequencing runs stored several run accessions in one `sample.run` cell, which breaks first normal form. Nothing in the project guidance warned about it.
+- `AGENTS.md`: new "Schema design: check the normal forms" section under Database (1NF-3NF, warning signs, what to do instead), and a rule for AI agents to stop and tell the user before writing code that would break a normal form.
+- The joined run columns on this branch are not fixed yet.
+- (Agent: Claude Opus 5.5)
 
 ### Analysis page lists wild-type-only datasets (issue #89, branch `feature/fix-missing-human-dataset`)
 - Problem: the Analysis table showed 23 of 24 datasets (9 of 10 human) with no filters changed. PRJNA1207576 was loaded correctly, but all 6 of its samples are `wild-type`, a value deliberately left out of the Underlying variant options (nearly every dataset has wild-type controls, so it would match almost everything). No option or "Include datasets with..." box could match it, and chat links to it opened an empty table.
@@ -81,6 +107,19 @@ A log of changes made by AI agents in this project, newest first.
 ---
 
 ## 2026-12-15
+
+### Sequencing runs combined into biological samples (branch `feature/fix-automatic-sample-counts`)
+- Problem: the `sample` table held one row per SRA run, so PRJNA1225177 (55 samples) and PRJNA891209 (6 samples), with two runs per sample, were counted, plotted and tested twice over.
+- `etl/load.py`: runs sharing a BioSample within a BioProject become one `sample` row. Run accessions, FASTQ links and hashes are listed with "; "; bases, spots and size are summed. TPM is the mean across runs weighted by each run's read count (`spots`), which approximates quantifying the pooled reads. The load stops with an error if such runs differ in any sample or library field (genotype, experiment, ...) or if a TPM file holds only some of a sample's runs.
+- `migrations/versions/d4e5f6a7b8c9_*.py` (new), `db/models.py`: `run`, `run_hash` and `read_hash` widened to text. No page queries changed: counts, plots, tests, CSV and chat all read the `sample` table.
+- `config.py`: SAMPLE_COUNT 458 -> 397 (148 human, 249 mouse); same in `content/about/datasets.md` and the Samples (n) column of `content/downloads/datasets.md`. The v0.2.0 entry in `release-history.md` is unchanged. VERSION not bumped.
+- `content/about/limitations.md`: run-counting limitation removed. `methodology.md`: how runs are combined. `components/chat_assistant.py`: prompt says a sample is a biological sample.
+- `pages/analysis.py`: a note below the plot and table, linking to Research methodology, when the selected dataset has samples combined from several runs (read from the database, so future datasets are covered). The run separator is now `RUN_SEPARATOR` in `db/models.py`, shared with `etl/load.py`. Test in `tests/test_analysis.py`.
+- `tests/test_load.py` (new); `tests/test_downloads.py`: Samples (n) must add up to SAMPLE_COUNT.
+- Checked with a full load into a scratch PostgreSQL database: 397 samples (61 combined), stored TPM matches the source files, pytest passes (259). Not run: MegaLinter, pa11y.
+- Deploy: `alembic upgrade head`, then `python -m etl.load` (a reload is required), then copy the database to Render.
+- Superseded on 2026-12-18: runs and FASTQ files now have their own tables (see that entry); migration `d4e5f6a7b8c9` was replaced.
+- (Agent: Claude Opus 5.5)
 
 ### Merge `develop` (zoomed plot hover tooltips) into `feature/multiple-url-genes`
 - Conflict in this changelog only: both sides kept.

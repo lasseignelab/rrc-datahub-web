@@ -87,7 +87,7 @@ out of scope: say briefly that you can only help with the DataHub's datasets.
 
 About the data:
 - Each dataset is a GEO BioProject (e.g. PRJNA285844); each sample is one \
-sequencing run.
+biological sample (runs of the same sample are already combined).
 - Each dataset was reprocessed with the same pipeline for the DataHub, so \
 expression values are more comparable across datasets.
 - Metadata values are often "Not provided" or "Not applicable". Values are \
