@@ -5,8 +5,10 @@ import csv
 import pytest
 
 from etl.load import (
+    _RUN_COLUMNS,
     _check_all_runs_present,
     _combine_runs,
+    _fastq_files,
     _read_sample_runs,
     _run_weights,
 )
@@ -72,13 +74,15 @@ def test_runs_are_grouped_by_biosample_within_a_dataset(tmp_path):
 
 
 def test_single_run_metadata_is_unchanged():
-    """A sample with one run keeps its metadata exactly."""
+    """A sample with one run keeps its metadata, minus the per-run columns."""
     row = make_run("SRR1", spots="Not provided")
-    assert _combine_runs([row]) == row
+    combined = _combine_runs([row])
+    assert combined == {k: v for k, v in row.items() if k not in _RUN_COLUMNS}
+    assert not set(_RUN_COLUMNS) & set(combined)
 
 
-def test_combined_runs_sum_join_and_keep_sample_metadata():
-    """Read totals add up, accessions are listed, sample fields are kept."""
+def test_combined_runs_sum_and_keep_sample_metadata():
+    """Read totals add up, sample fields are kept, run fields are left out."""
     combined = _combine_runs(
         [
             make_run("SRR1", spots="30", avg_length="100"),
@@ -90,8 +94,7 @@ def test_combined_runs_sum_join_and_keep_sample_metadata():
             ),
         ]
     )
-    assert combined["run"] == "SRR1; SRR2"
-    assert combined["fastq_md5"] == "md5-SRR1; md5-SRR2"
+    assert not set(_RUN_COLUMNS) & set(combined)
     assert combined["spots"] == "40"
     assert combined["bases"] == "2000"
     assert combined["avg_length"] == "95"
@@ -131,3 +134,37 @@ def test_tpm_file_with_only_some_runs_of_a_sample_is_rejected():
     _check_all_runs_present({1: ["SRR1", "SRR2"]}, run_to_sid, "PRJNA1")
     with pytest.raises(ValueError, match="Run SRR2 is missing from the PRJNA1"):
         _check_all_runs_present({1: ["SRR1"]}, run_to_sid, "PRJNA1")
+
+
+def test_fastq_files_get_one_row_each_with_their_checksum():
+    """Each file of a run is its own row, paired with its MD5 by position."""
+    row = make_run(
+        "SRR1",
+        fastq_ftp="ftp/SRR1.fastq.gz;ftp/SRR1_1.fastq.gz;ftp/SRR1_2.fastq.gz",
+        fastq_md5="md5-a;md5-b;md5-c",
+    )
+    files = _fastq_files(row)
+    assert [(f.ftp, f.md5) for f in files] == [
+        ("ftp/SRR1.fastq.gz", "md5-a"),
+        ("ftp/SRR1_1.fastq.gz", "md5-b"),
+        ("ftp/SRR1_2.fastq.gz", "md5-c"),
+    ]
+    assert [(f.ftp, f.md5) for f in _fastq_files(make_run("SRR2"))] == [
+        ("ftp/SRR2.fastq.gz", "md5-SRR2")
+    ]
+
+
+def test_fastq_files_without_checksums_or_links():
+    """Missing checksums are stored as None; missing links give no rows."""
+    files = _fastq_files(make_run("SRR1", fastq_md5="Not provided"))
+    assert [(f.ftp, f.md5) for f in files] == [("ftp/SRR1.fastq.gz", None)]
+    assert not _fastq_files(
+        make_run("SRR1", fastq_ftp="Not provided", fastq_md5="Not provided")
+    )
+
+
+def test_fastq_checksums_that_do_not_match_the_files_are_rejected():
+    """A different number of files and checksums stops the load."""
+    row = make_run("SRR1", fastq_ftp="ftp/a;ftp/b", fastq_md5="md5-a")
+    with pytest.raises(ValueError, match="SRR1 lists 2 FASTQ files but 1 checksums"):
+        _fastq_files(row)

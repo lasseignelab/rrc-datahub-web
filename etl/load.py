@@ -13,7 +13,7 @@ from psycopg2.extras import NumericRange, execute_values
 from sqlalchemy import text
 
 from db.connection import SessionLocal, get_engine
-from db.models import RUN_SEPARATOR, Dataset, Gene, Sample, SampleGene
+from db.models import Dataset, FastqFile, Gene, Run, Sample, SampleGene
 
 load_dotenv()
 
@@ -22,11 +22,15 @@ log = logging.getLogger(__name__)
 
 _NUMERIC_NULLS = {"Not applicable", "", "Not provided"}
 
-# How the metadata of a sample's runs is combined. Any column not listed here
-# describes the sample or its library, so it must be the same for every run.
+# How the metadata of a sample's runs is combined. _RUN_COLUMNS are stored per
+# run, in the run and fastq_file tables. Any column not listed here describes
+# the sample or its library, so it must be the same for every run.
+_RUN_COLUMNS = ("run", "run_hash", "read_hash", "fastq_ftp", "fastq_md5")
 _SUMMED_COLUMNS = ("bases", "spots", "size_mb")
-_JOINED_COLUMNS = ("run", "fastq_ftp", "fastq_md5", "run_hash", "read_hash")
 _EARLIEST_COLUMNS = ("release_date", "load_date")
+
+# Separates the files of one run in the fastq_ftp and fastq_md5 columns.
+_FASTQ_SEPARATOR = ";"
 
 
 def _staging_dir() -> Path:
@@ -89,16 +93,20 @@ def _read_sample_runs(metadata_dir: Path) -> list[list[dict[str, str]]]:
 
 
 def _combine_runs(runs: list[dict[str, str]]) -> dict[str, str]:
-    """Combine the metadata rows of one sample's runs into a single row.
+    """Combine the metadata rows of one sample's runs into one sample row.
 
-    Raises ValueError if the runs disagree on a column that describes the
-    sample or library (genotype, sex, experiment, ...), because such runs are
-    not repeat sequencing of one library and must not be averaged.
+    The per-run columns (_RUN_COLUMNS) are left out; they go to the run and
+    fastq_file tables. Raises ValueError if the runs disagree on a column that
+    describes the sample or library (genotype, sex, experiment, ...), because
+    such runs are not repeat sequencing of one library and must not be
+    averaged.
     """
+    combined = {
+        column: value for column, value in runs[0].items() if column not in _RUN_COLUMNS
+    }
     if len(runs) == 1:
-        return runs[0]
+        return combined
 
-    combined = dict(runs[0])
     for column in combined:
         values = [row[column].strip() for row in runs]
         known = [value for value in values if value not in _NUMERIC_NULLS]
@@ -106,8 +114,6 @@ def _combine_runs(runs: list[dict[str, str]]) -> dict[str, str]:
             # A total over only some of the runs would be wrong.
             complete = len(known) == len(values)
             combined[column] = str(sum(map(int, known))) if complete else ""
-        elif column in _JOINED_COLUMNS:
-            combined[column] = RUN_SEPARATOR.join(values)
         elif column in _EARLIEST_COLUMNS:
             combined[column] = min(known, default="")
         elif column == "avg_length":
@@ -125,6 +131,29 @@ def _combine_runs(runs: list[dict[str, str]]) -> dict[str, str]:
     return combined
 
 
+def _fastq_files(row: dict[str, str]) -> list[FastqFile]:
+    """Return one FastqFile per file in a run's fastq_ftp and fastq_md5 cells.
+
+    Raises ValueError if the two cells list a different number of files, since
+    the checksums are matched to the files by position.
+    """
+    ftps = [part.strip() for part in row["fastq_ftp"].split(_FASTQ_SEPARATOR)]
+    ftps = [ftp for ftp in ftps if ftp not in _NUMERIC_NULLS]
+    md5_cell = row["fastq_md5"].strip()
+    if md5_cell in _NUMERIC_NULLS:
+        return [FastqFile(ftp=ftp, md5=None) for ftp in ftps]
+    md5s = [part.strip() for part in md5_cell.split(_FASTQ_SEPARATOR)]
+    if len(md5s) != len(ftps):
+        raise ValueError(
+            f"Run {row['run']} lists {len(ftps)} FASTQ files but"
+            f" {len(md5s)} checksums."
+        )
+    return [
+        FastqFile(ftp=ftp, md5=md5 if md5 not in _NUMERIC_NULLS else None)
+        for ftp, md5 in zip(ftps, md5s)
+    ]
+
+
 def _run_weights(runs: list[dict[str, str]]) -> dict[str, float]:
     """Return each run's share of its sample's reads, for averaging TPM.
 
@@ -140,7 +169,7 @@ def _run_weights(runs: list[dict[str, str]]) -> dict[str, float]:
 def reset_database() -> None:
     """Truncate all application tables and reset their ID sequences.
 
-    Uses TRUNCATE ... RESTART IDENTITY CASCADE so all four tables are cleared
+    Uses TRUNCATE ... RESTART IDENTITY CASCADE so all six tables are cleared
     in dependency order automatically and every autoincrement sequence restarts
     at 1. Call this once at the start of a full reload run.
     """
@@ -148,7 +177,7 @@ def reset_database() -> None:
     with get_engine().begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE dataset, gene, sample, sample_gene"
+                "TRUNCATE dataset, gene, sample, run, fastq_file, sample_gene"
                 " RESTART IDENTITY CASCADE"
             )
         )
@@ -201,9 +230,10 @@ def load_samples(staging: Path | None = None) -> int:
     """Load sample metadata from transformed-metadata TSV files into the sample table.
 
     Scans staging/transformed-metadata/ for *_transformed.tsv files (one row per
-    run), combines the runs of each BioSample into one row, looks up its dataset_id
-    by bioproject, and inserts samples not already present (by run). Returns the
-    total count of newly inserted rows.
+    run), combines the runs of each BioSample into one sample row, looks up its
+    dataset_id by bioproject, and inserts samples whose runs are not already
+    present, with one run row per run and one fastq_file row per FASTQ file.
+    Returns the total count of newly inserted sample rows.
     """
     if staging is None:
         staging = _staging_dir()
@@ -227,11 +257,7 @@ def load_samples(staging: Path | None = None) -> int:
         bioproject_to_id = {
             bp: did for bp, did in session.query(Dataset.bioproject, Dataset.id).all()
         }
-        existing_runs = {
-            run
-            for (joined,) in session.query(Sample.run).all()
-            for run in joined.split(RUN_SEPARATOR)
-        }
+        existing_runs = {run for (run,) in session.query(Run.run).all()}
         multi_run = 0
 
         for runs in samples:
@@ -246,7 +272,7 @@ def load_samples(staging: Path | None = None) -> int:
             if dataset_id is None:
                 log.warning(
                     "Skipping sample %s — bioproject %s not in dataset table.",
-                    row["run"],
+                    ", ".join(accessions),
                     bioproject,
                 )
                 skipped += 1
@@ -255,7 +281,6 @@ def load_samples(staging: Path | None = None) -> int:
             session.add(
                 Sample(
                     dataset_id=dataset_id,
-                    run=row["run"],
                     biosample=_opt_str(row["biosample"]),
                     sample_name=_opt_str(row["sample_name"]),
                     experiment=_opt_str(row["experiment"]),
@@ -270,10 +295,6 @@ def load_samples(staging: Path | None = None) -> int:
                     library_layout=_opt_str(row["library_layout"]),
                     platform=_opt_str(row["platform"]),
                     model=_opt_str(row["model"]),
-                    fastq_ftp=_opt_str(row["fastq_ftp"]),
-                    fastq_md5=_opt_str(row["fastq_md5"]),
-                    run_hash=_opt_str(row["run_hash"]),
-                    read_hash=_opt_str(row["read_hash"]),
                     tax_id=_opt_int(row["tax_id"]),
                     scientific_name=_opt_str(row["scientific_name"]),
                     source_name=_opt_str(row["source_name"]),
@@ -290,6 +311,15 @@ def load_samples(staging: Path | None = None) -> int:
                     sex=_opt_str(row["sex"]),
                     treatment=_opt_str(row["treatment"]),
                     treatment_group=_opt_str(row["treatment_group"]),
+                    runs=[
+                        Run(
+                            run=run_row["run"],
+                            run_hash=_opt_str(run_row["run_hash"]),
+                            read_hash=_opt_str(run_row["read_hash"]),
+                            fastq_files=_fastq_files(run_row),
+                        )
+                        for run_row in runs
+                    ],
                 )
             )
             existing_runs.update(accessions)
@@ -395,7 +425,7 @@ def load_tpm(staging: Path | None = None) -> int:
     """Load TPM expression values from salmon.merged.gene_tpm.tsv files.
 
     Each file has columns gene_id, gene_name, then one column per SRR run ID.
-    Sample IDs are resolved via the sample table; gene IDs via the gene table.
+    Sample IDs are resolved via the run table; gene IDs via the gene table.
     A sample with several runs gets their mean TPM, weighted by read depth.
     Rows are bulk-inserted via psycopg2 execute_values for performance. Any
     sample that already has rows in sample_gene is skipped. Returns the
@@ -417,11 +447,9 @@ def load_tpm(staging: Path | None = None) -> int:
 
     session = SessionLocal()
     try:
-        run_to_sid: dict[str, int] = {
-            run: sid
-            for joined, sid in session.query(Sample.run, Sample.id).all()
-            for run in joined.split(RUN_SEPARATOR)
-        }
+        run_to_sid: dict[str, int] = dict(
+            session.query(Run.run, Run.sample_id).all()  # type: ignore[arg-type]
+        )
         gene_str_to_id: dict[str, int] = {
             gid: dbid for gid, dbid in session.query(Gene.gene_id, Gene.id).all()
         }
