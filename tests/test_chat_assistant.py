@@ -290,3 +290,8 @@ def test_prompt_keeps_field_names_out_of_answers():
     prompt = chat_assistant.SYSTEM_PROMPT
     assert "never show field, tool or parameter names" in prompt
     assert '"PKD model gene"' in prompt
+
+
+def test_prompt_asks_for_bold_lead_ins_not_headings():
+    """Replies sit inside the home page, so headings would break its outline."""
+    assert "Do not use Markdown headings" in chat_assistant.SYSTEM_PROMPT

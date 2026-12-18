@@ -6,6 +6,14 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-18
 
+### Data chat replies no longer add headings to the home page (branch `feature/multiple-url-genes`)
+- Problem: axe DevTools reported "Heading levels should only increase by one" on the home page after a chat answer. The model wrote Markdown headings (e.g. `### Best overall options`), `dcc.Markdown` rendered them as real `<h3>`s, and the only heading before the chat is the page's hidden `<h1>`. Any level would also have put chat sections into screen readers' list of page headings.
+- `components/data_chat.py`: new `headings_as_bold()` turns Markdown headings in assistant replies (`#`–`######`, and text over `===`/`---` underlines) into bold lines before rendering. Fenced and indented code, horizontal rules, lists and tables are left alone.
+- `components/chat_assistant.py`: the system prompt asks for bold lead-in lines instead of Markdown headings.
+- `tests/test_data_chat.py`: conversion cases, cases that must not change, and a browser test that a reply with `###` and `##` leaves no `h1`–`h6` in the chat log (fails without the fix). `tests/test_chat_assistant.py`: the prompt rule.
+- Checked with a live answer in the browser: no headings in the chat log, the model used bold lead-ins, and the page outline reads H1, H2, H3.
+- (Agent: Claude Opus 5.5)
+
 ### Data chat links open several genes when an answer compares them (branch `feature/multiple-url-genes`)
 - `components/chat_assistant.py`: `build_analysis_link` and the `analysis_link` tool take `genes` (a list) instead of one `gene`. Several genes go in one comma-separated `?gene=` parameter, which the Analysis page opens as a heatmap; names are deduplicated ignoring case and capped at `MAX_LINK_GENES` (50, the heatmap's limit). The system prompt tells the model to pass every gene the answer compares or lists, and gives a "Compare Pkd1, Pkd2 and Lcn2…" link example.
 - `tests/test_chat_assistant.py`: tests for a multi-gene link (order, deduplication, blanks), the 50-gene cap, and the prompt rule; existing tests use `genes=`. `tests/test_analysis.py`: the chat-link round-trip test now checks two genes parse back from the URL.

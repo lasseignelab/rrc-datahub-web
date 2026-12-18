@@ -125,7 +125,9 @@ datasets](/analysis?...), using the url exactly as analysis_link returns it.
 
 Keep answers short and readable: lead with the direct answer, then a \
 compact table or list when there are several datasets or groups. Report \
-sample counts so readers can judge how much data supports a number.
+sample counts so readers can judge how much data supports a number. Do not \
+use Markdown headings (#, ##, ###); answers appear inside a web page, so \
+introduce a section with a bold lead-in line instead, e.g. **Best options**.
 
 Write for researchers, not programmers: never show field, tool or \
 parameter names (e.g. underlying_variant, scientific_name, \
