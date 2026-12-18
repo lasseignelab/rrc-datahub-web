@@ -1,9 +1,20 @@
 """Tests for the Analysis page's chat-link handling (pages/analysis.py)."""
 
-from dash import no_update
+import math
+from types import SimpleNamespace
 
-from app import app  # noqa: F401  # registers pages before pages.analysis is imported
+import pandas as pd
+import pytest
+from dash import no_update
+from sqlalchemy import create_engine, text
+from sqlalchemy.dialects.postgresql import NUMRANGE
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import app  # registers pages before pages.analysis is imported
 from components.chat_assistant import build_analysis_link
+from db.models import Base, Dataset, Gene, Run, Sample, SampleGene
 from pages import analysis
 
 
@@ -77,6 +88,7 @@ def test_apply_url_filters_sets_only_named_filters(monkeypatch):
         unknown_sex,
         variants,
         unknown_variant,
+        wildtype_only,
         sample_types,
         age_min,
         age_max,
@@ -88,6 +100,7 @@ def test_apply_url_filters_sets_only_named_filters(monkeypatch):
     # No species matched, so that filter keeps its default.
     assert names is no_update
     assert variants is no_update and unknown_variant is no_update
+    assert wildtype_only is no_update
     assert sample_types is no_update
     assert age_min is no_update
     assert age_max == 60
@@ -102,10 +115,118 @@ def test_apply_url_filters_without_params_changes_nothing():
     assert result[-1] is None
 
 
+@pytest.fixture(name="variant_session")
+def fixture_variant_session(monkeypatch):
+    """Point the page at an in-memory sample table with one dataset of each
+    kind: 1 Pkd1 + wild-type, 2 wild-type only, 3 Not provided,
+    4 wild-type + blank, 5 Pkd2 only."""
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    samples = [
+        (1, "Pkd1"),
+        (1, "wild-type"),
+        (2, "wild-type"),
+        (2, "wild-type"),
+        (3, "Not provided"),
+        (4, "wild-type"),
+        (4, None),
+        (5, "Pkd2"),
+    ]
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE sample (id INTEGER PRIMARY KEY,"
+                " dataset_id INTEGER, underlying_variant TEXT)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO sample (dataset_id, underlying_variant)"
+                " VALUES (:dataset, :variant)"
+            ),
+            [{"dataset": d, "variant": v} for d, v in samples],
+        )
+    session_factory = sessionmaker(bind=engine)
+    monkeypatch.setattr(analysis, "SessionLocal", session_factory)
+    with session_factory() as session:
+        yield session
+    engine.dispose()
+
+
+def _datasets_matching(session, variants, include_unknown, include_wildtype_only):
+    """Return the dataset ids the underlying-variant filter keeps."""
+    condition = analysis._variant_condition(
+        variants, include_unknown, include_wildtype_only
+    )
+    return {i for (i,) in session.query(Sample.dataset_id).filter(condition)}
+
+
+def test_default_variant_filter_keeps_every_dataset(variant_session):
+    """With nothing deselected, a wild-type-only dataset is listed too (#89)."""
+    variants = analysis._get_all_underlying_variants()
+    assert variants == ["Pkd1", "Pkd2"]  # wild-type is not a variant
+    assert _datasets_matching(variant_session, variants, True, True) == {1, 2, 3, 4, 5}
+
+
+@pytest.mark.parametrize(
+    ("variants", "include_unknown", "include_wildtype_only", "expected"),
+    [
+        ([], False, True, {2}),
+        (["Pkd1"], False, False, {1}),
+        (["Pkd1"], False, True, {1, 2}),
+        ([], True, False, {3, 4}),
+        (["Pkd1", "Pkd2"], True, False, {1, 3, 4, 5}),
+    ],
+)
+def test_variant_filter_separates_wildtype_only_datasets(
+    variant_session, variants, include_unknown, include_wildtype_only, expected
+):
+    """Wild-type controls alone never make a dataset match a variant filter."""
+    matching = _datasets_matching(
+        variant_session, variants, include_unknown, include_wildtype_only
+    )
+    assert matching == expected
+
+
+def test_wildtype_only_box_works_without_any_variant(monkeypatch):
+    """Clearing the variants still queries while the wild-type box is ticked."""
+    monkeypatch.setattr(
+        analysis, "_get_dataset_table", lambda *_args: [{"bioproject": "PRJNA1"}]
+    )
+    monkeypatch.setattr(analysis, "_build_table_rows", lambda *_args: ["row"])
+    monkeypatch.setattr(analysis, "ctx", SimpleNamespace(triggered_prop_ids={}))
+
+    def count(wildtype_only):
+        return analysis.filter_datasets(
+            ["Homo sapiens"],
+            [],
+            [],
+            wildtype_only,
+            [],
+            ["organoid"],
+            [],
+            ["include"],
+            [0, 365],
+            ["include"],
+            None,
+            None,
+        )[2]
+
+    assert count(["include"]) == "1 dataset"
+    assert count([]) == "0 datasets"
+
+
+def test_chat_link_variant_unticks_both_include_boxes(monkeypatch):
+    """A link for a variant shows only datasets with that variant; a link for
+    wild-type samples, which no option matches, keeps the defaults."""
+    monkeypatch.setattr(analysis, "_all_underlying_variants", ["Pkd1", "Pkd2"])
+    result = analysis.apply_url_filters("?underlying_variant=pkd1")
+    assert result[3:6] == (["Pkd1"], [], [])
+    result = analysis.apply_url_filters("?underlying_variant=wild-type")
+    assert all(value is no_update for value in result[3:6])
+
+
 def _caption_data():
     """Two groups with clearly different TPM values."""
-    import pandas as pd  # pylint: disable=import-outside-toplevel
-
     return pd.DataFrame(
         {
             "genotype": ["WT"] * 5 + ["KO"] * 5,
@@ -207,8 +328,6 @@ def _heatmap_rows(n_per_group=6, genes=("Pkd1", "Lcn2", "Kap")):
     Lcn2 is up in KO, Pkd1 varies the same way in both groups, and Kap is
     identical in every sample.
     """
-    import pandas as pd  # pylint: disable=import-outside-toplevel
-
     rows = []
     for g_index, group in enumerate(["KO", "WT"]):
         for i in range(n_per_group):
@@ -572,6 +691,24 @@ def test_update_table_one_gene_keeps_group_summary(monkeypatch):
     header = [th.children for th in table[0].children.children]
     assert header[0] == "Group (n)"
     assert _heading_text(heading)[0] == "Lcn2 expression by group"
+
+
+@pytest.mark.parametrize("tpm", [[9.0, 99.0], [0.0, 3.0, 8.0, 20.0, 70.0]])
+def test_summary_table_matches_violin_box(monkeypatch, tpm):
+    """The table (and so the CSV) shows the quartiles the plot draws."""
+    data = pd.DataFrame({"genotype": "WT", "TPM": tpm})
+    monkeypatch.setattr(analysis, "_get_tpm_data", lambda *a: data.copy())
+    _, types, sexes, ages = _table_args()
+    _, _, table, _ = analysis.update_table(
+        "PRJNA1", ["Lcn2"], ["WT"], types, sexes, ages, "no"
+    )
+    cells = table[1].children[0].children[1:]
+    shown = [cell.children[0].children for cell in cells]
+
+    fig = analysis.plot_tpm_violin_plotly(data, group_col="genotype")
+    violin, box = fig.data[0], fig.data[1]
+    drawn = [max(violin.y), box.q3[0], box.median[0], box.q1[0], min(violin.y)]
+    assert shown == [f"{value:.4f}" for value in drawn]
 
 
 def test_heatmap_caption_explains_hidden_track():
@@ -1035,3 +1172,133 @@ def test_combined_runs_note_explains_samples_with_several_runs(monkeypatch):
     assert _note_text(some).startswith("2 of the 6 samples in this dataset were")
     assert analysis.update_combined_runs_note("PRJNA3") == []
     assert analysis.update_combined_runs_note(None) == []
+
+
+@compiles(NUMRANGE, "sqlite")
+def _numrange_on_sqlite(_type, _compiler, **_kwargs):
+    """Let SQLite create Sample.age_range, which these tests leave empty."""
+    return "TEXT"
+
+
+@pytest.fixture
+def two_id_gene_db(monkeypatch):
+    """Point the page at a database where ABCA11P has two Ensembl IDs."""
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)
+    with session() as setup:
+        setup.add(Dataset(id=1, bioproject="PRJNA1"))
+        for gene_id, (ensembl_id, name) in enumerate(
+            [("ENSG1.1", "ABCA11P"), ("ENSG2.1", "ABCA11P"), ("ENSG3.1", "ABAT")], 1
+        ):
+            setup.add(Gene(id=gene_id, gene_id=ensembl_id, gene_name=name))
+        for sample_id, genotype in enumerate(["KO", "KO", "WT", "WT"], 1):
+            setup.add(
+                Sample(
+                    id=sample_id,
+                    dataset_id=1,
+                    genotype=genotype,
+                    sample_type="Cell Line",
+                    sex="Not provided",
+                )
+            )
+            setup.add(Run(sample_id=sample_id, run=f"SRR{sample_id}"))
+            for gene_id, tpm in enumerate([1.0, 2.0 * sample_id, 5.0 * sample_id], 1):
+                setup.add(SampleGene(sample_id=sample_id, gene_id=gene_id, tpm=tpm))
+        setup.commit()
+    monkeypatch.setattr(analysis, "SessionLocal", session)
+
+
+# Sample type, sex and age filters that match every sample in two_id_gene_db.
+_TWO_ID_FILTERS: tuple[list[str], list[str], list[str]] = (
+    ["Cell Line"],
+    ["Not provided"],
+    [],
+)
+
+
+@pytest.mark.usefixtures("two_id_gene_db")
+def test_heatmap_data_sums_a_symbols_ensembl_ids():
+    """A symbol with two Ensembl IDs gives one summed TPM per sample."""
+    genes = ["ABAT", "ABCA11P"]
+    df = analysis._get_heatmap_data("PRJNA1", genes, *_TWO_ID_FILTERS)
+    assert not df.duplicated(["run", "gene"]).any()
+    tpm = df.pivot(index="gene", columns="run", values="TPM")
+    assert tpm.loc["ABCA11P"].tolist() == [3.0, 5.0, 7.0, 9.0]
+    assert tpm.loc["ABAT"].tolist() == [5.0, 10.0, 15.0, 20.0]
+
+
+@pytest.mark.usefixtures("two_id_gene_db")
+def test_violin_data_counts_each_sample_once():
+    """The violin plot gets one point per sample and a y-axis that fits it."""
+    df = analysis._get_tpm_data("PRJNA1", "ABCA11P", *_TWO_ID_FILTERS)
+    assert sorted(df["TPM"]) == [3.0, 5.0, 7.0, 9.0]
+    assert analysis._get_tpm_range("PRJNA1", "ABCA11P") == pytest.approx(
+        (math.log10(4), 1.0)
+    )
+
+
+def test_update_selectors_sends_plot_the_selected_genes(monkeypatch):
+    """After a dataset change the plot gets the genes without the pause."""
+    _stub_selector_queries(monkeypatch)
+    selected, plotted, *_ = analysis.update_selectors(
+        "PRJNA1", ["Pkd1", "Pkd2"], "", True
+    )
+    assert selected == plotted == ["Pkd1", "Pkd2"]
+
+
+def _open_analysis_with_stub_data(dash_duo, monkeypatch):
+    """Open the Analysis page on one stubbed dataset.
+
+    Returns the list of gene selections the heatmap data was queried for.
+    """
+    queried = []
+
+    def heatmap_data(_bioproject, genes, *_filters):
+        queried.append(list(genes))
+        rows = _heatmap_rows()
+        first = rows[rows.gene == rows.gene.iloc[0]]
+        return pd.concat([first.assign(gene=gene) for gene in genes])
+
+    _stub_selector_queries(monkeypatch)
+    one_option = [{"label": "1 month", "value": "30:30"}]
+    for name, stub in {
+        "_get_genotypes": lambda bp: ["KO", "WT"],
+        "_get_sample_types_for_dataset": lambda bp: ["kidney"],
+        "_get_sexes_for_dataset": lambda bp: ["female", "male"],
+        "_get_age_ranges_for_dataset": lambda bp: one_option,
+        "_search_genes": lambda term, bp: [],
+        "_get_dataset_table": lambda *a: [],
+        "_choose_selected": lambda *a, **k: "PRJNA1",
+        "_get_heatmap_data": heatmap_data,
+    }.items():
+        monkeypatch.setattr(analysis, name, stub)
+    dash_duo.start_server(app)
+    dash_duo.driver.get(dash_duo.server_url + "/analysis")
+    dash_duo.wait_for_element("#gene-select")
+    dash_duo.driver.execute_script(
+        "window.dash_clientside.set_props('dataset-selected', {data: 'PRJNA1'});"
+    )
+    return queried
+
+
+def test_quick_gene_picks_draw_only_the_final_selection(dash_duo, monkeypatch):
+    """Genes added one after another redraw the plot once, with all of them."""
+    queried = _open_analysis_with_stub_data(dash_duo, monkeypatch)
+    dash_duo.wait_for_contains_text("#expression-plot", "Type a gene name")
+    pick_30_genes = """
+        const done = arguments[arguments.length - 1];
+        const genes = [];
+        const timer = setInterval(() => {
+            genes.push("G" + genes.length);
+            window.dash_clientside.set_props("gene-select", {
+                options: genes.map(g => ({label: g, value: g})),
+                value: genes.slice(),
+            });
+            if (genes.length === 30) { clearInterval(timer); done(); }
+        }, 50);
+        """
+    dash_duo.driver.execute_async_script(pick_30_genes)
+    dash_duo.wait_for_contains_text("#expression-plot", "Expression of 30 genes")
+    # The plot and the table each query once; nothing in between was drawn.
+    assert {len(genes) for genes in queried} == {30}

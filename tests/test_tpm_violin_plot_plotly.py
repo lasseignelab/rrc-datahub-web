@@ -1,7 +1,8 @@
-"""Tests for components/tpm_violin_plot_plotly.py: automatic stats tests."""
+"""Tests for components/tpm_violin_plot_plotly.py: stats tests and quartiles."""
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from dash import Dash, dcc, html
@@ -130,6 +131,53 @@ def test_stat_result_identical_values_not_computable():
     assert pval is None
 
 
+# --- Quartiles ---------------------------------------------------------------
+
+
+def _box(values):
+    """Return the box trace drawn for one group with these TPM values."""
+    data = pd.DataFrame({"genotype": "WT", "TPM": values})
+    fig = plot_tpm_violin_plotly(data, group_col="genotype")
+    return next(trace for trace in fig.data if trace.type == "box")
+
+
+@pytest.mark.parametrize("tpm", [[9.0, 99.0], [0.0, 3.0, 8.0, 20.0, 70.0]])
+def test_box_quartiles_match_pandas_for_small_groups(tpm):
+    """With 2 and 5 samples, the box is drawn from pandas' quartiles."""
+    log_tpm = np.log10(pd.Series(tpm) + 1)
+    box = _box(tpm)
+    assert box.q1[0] == pytest.approx(log_tpm.quantile(0.25))
+    assert box.median[0] == pytest.approx(log_tpm.median())
+    assert box.q3[0] == pytest.approx(log_tpm.quantile(0.75))
+    # Plotly recomputes the quartiles with its own method if given samples.
+    assert box.y is None
+
+
+def test_two_sample_quartiles_are_interpolated():
+    """log10(TPM + 1) of 1 and 2 gives 1.25 and 1.75, not 1 and 2."""
+    box = _box([9.0, 99.0])
+    assert (box.q1[0], box.q3[0]) == pytest.approx((1.25, 1.75))
+    assert (box.lowerfence[0], box.upperfence[0]) == pytest.approx((1.0, 2.0))
+
+
+def test_whiskers_stop_before_outliers():
+    """A sample over 1.5 IQR from the box is left outside the whisker."""
+    box = _box([9.0, 10.0, 11.0, 12.0, 9999.0])
+    assert box.lowerfence[0] == pytest.approx(1.0)
+    # 12 TPM is the highest sample within reach.
+    assert box.upperfence[0] == pytest.approx(np.log10(13))
+
+
+def test_group_without_samples_does_not_crash():
+    """A group in the order but not in the data gets an empty box."""
+    fig = plot_tpm_violin_plotly(
+        _make_data(["WT"]), group_col="genotype", group_order=["WT", "KO"]
+    )
+    boxes = [trace for trace in fig.data if trace.type == "box"]
+    assert len(boxes[0].q1) == 1
+    assert len(boxes[1].q1) == 0
+
+
 # --- Hover tooltip (assets/plot_tooltip.js) ----------------------------------
 
 
@@ -181,7 +229,10 @@ def test_hover_tooltip_is_not_cut_off_on_a_narrow_plot(dash_duo):
     assert lines[1] == "log10(TPM + 1.0)"
     # TPM 10 to 14 in each group: log10(15), log10(13) and log10(11).
     assert "Max: 1.1761" in lines
+    # Plotly's own method would give Q3 1.1557 and Q1 1.0702.
+    assert "Q3: 1.1461" in lines
     assert "Median: 1.1139" in lines
+    assert "Q1: 1.0792" in lines
     assert "Min: 1.0414" in lines
     fits, plotly_label = dash_duo.driver.execute_script("""
         const tip = document.getElementById('plot-tooltip');

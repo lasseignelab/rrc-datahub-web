@@ -23,8 +23,8 @@ from dash import (
     html,
     no_update,
 )
-from sqlalchemy import and_, func, literal_column, or_, select
-from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import aliased
 
 from components.collapsible_section import collapsible_section
 from components.footer import footer
@@ -45,6 +45,7 @@ from components.tpm_violin_plot_plotly import (
     DEFAULT_COLORS,
     SUBTITLE_SEPARATOR,
     plot_tpm_violin_plotly,
+    quartiles,
     stat_result,
     stat_summary,
 )
@@ -57,19 +58,16 @@ from db.models import Dataset, Gene, Run, Sample, SampleGene
 RUN_SEPARATOR = "; "
 
 
-def _sample_runs_subquery():
-    """Return (sample_id, runs) with each sample's run accessions joined."""
-    return (
-        select(
-            Run.sample_id,
-            func.string_agg(
-                Run.run,
-                aggregate_order_by(literal_column(f"'{RUN_SEPARATOR}'"), Run.run),
-            ).label("runs"),
-        )
-        .group_by(Run.sample_id)
-        .subquery()
-    )
+def _run_labels(session, sample_ids) -> dict[int, str]:
+    """Return each sample's run accessions joined for display ("SRR1; SRR2")."""
+    runs: dict[int, list[str]] = {}
+    for sample_id, run in (
+        session.query(Run.sample_id, Run.run)
+        .filter(Run.sample_id.in_(set(sample_ids)))
+        .order_by(Run.run)
+    ):
+        runs.setdefault(sample_id, []).append(run)
+    return {sample_id: RUN_SEPARATOR.join(acc) for sample_id, acc in runs.items()}
 
 
 dash.register_page(
@@ -127,11 +125,47 @@ def _get_all_scientific_names() -> list[str]:
         session.close()
 
 
+def _in_wildtype_only_dataset():
+    """Return the SQL condition for samples of datasets that are all wild-type."""
+    other = aliased(Sample)
+    return Sample.dataset_id.not_in(
+        select(other.dataset_id).where(
+            or_(
+                other.underlying_variant.is_(None),
+                other.underlying_variant != _WILDTYPE_VALUE,
+            )
+        )
+    )
+
+
+def _variant_condition(
+    underlying_variants: list[str],
+    include_unknown: bool,
+    include_wildtype_only: bool,
+):
+    """Return the SQL condition for samples matching the variant filter.
+
+    Wild-type is not a variant, so wild-type samples match only through
+    include_wildtype_only, and only in datasets that are all wild-type:
+    wild-type controls must not make every dataset match.
+    """
+    conditions = [Sample.underlying_variant.in_(underlying_variants)]
+    if include_wildtype_only:
+        conditions.append(_in_wildtype_only_dataset())
+    if include_unknown:
+        conditions += [
+            Sample.underlying_variant.is_(None),
+            Sample.underlying_variant.in_(["Not provided", "Not applicable"]),
+        ]
+    return or_(*conditions)
+
+
 def _get_all_underlying_variants() -> list[str]:
     """Return sorted list of distinct known underlying_variant values.
 
     Excludes null, Not provided, and Not applicable; those are handled by
-    include_unknown_variant.
+    include_unknown_variant. Excludes wild-type, which is not a variant;
+    include_wildtype_only handles datasets with only wild-type samples.
 
     Queries the entire sample table so the checklist reflects all variants.
     """
@@ -282,6 +316,7 @@ def _get_dataset_table(
     include_unknown_age: bool,
     include_unknown_sex: bool,
     include_unknown_variant: bool,
+    include_wildtype_only: bool,
     require_wildtype: bool,
 ) -> list[dict]:
     """Return one summary row per matching bioproject for the dataset table.
@@ -307,14 +342,9 @@ def _get_dataset_table(
         )
     else:
         sex_cond = Sample.sex.in_(sexes)
-    if include_unknown_variant:
-        variant_cond = or_(
-            Sample.underlying_variant.in_(underlying_variants),
-            Sample.underlying_variant.is_(None),
-            Sample.underlying_variant.in_(["Not provided", "Not applicable"]),
-        )
-    else:
-        variant_cond = Sample.underlying_variant.in_(underlying_variants)
+    variant_cond = _variant_condition(
+        underlying_variants, include_unknown_variant, include_wildtype_only
+    )
     session = SessionLocal()
     try:
         matching = [
@@ -930,6 +960,19 @@ def _age_conditions(age_ranges: list[str]) -> list:
     return age_conds
 
 
+def _symbol_tpm():
+    """Return the SQL expression for one gene symbol's TPM in one sample.
+
+    Use it with group_by(Sample.id) (plus the gene name when querying several
+    genes). A few hundred symbols per species have more than one Ensembl gene
+    ID (e.g. ABCA11P, or CD99 with its X and Y copies), so a sample has several
+    TPM rows for them. TPM is additive, so they are summed. Unsummed, they
+    made the heatmap fail and counted each sample more than once in the
+    violin plot and its test.
+    """
+    return func.sum(SampleGene.tpm)
+
+
 def _get_tpm_data(
     bioproject: str,
     gene_name: str,
@@ -942,7 +985,7 @@ def _get_tpm_data(
     session = SessionLocal()
     try:
         query = (
-            session.query(Sample.genotype, SampleGene.tpm)
+            session.query(Sample.genotype, _symbol_tpm())
             .join(SampleGene, SampleGene.sample_id == Sample.id)
             .join(Gene, Gene.id == SampleGene.gene_id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
@@ -957,6 +1000,7 @@ def _get_tpm_data(
         age_conds = _age_conditions(age_ranges)
         if age_conds:
             query = query.filter(or_(*age_conds))
+        query = query.group_by(Sample.id)
         return pd.DataFrame(query.all(), columns=["genotype", "TPM"])
     finally:
         session.close()
@@ -984,20 +1028,18 @@ def _get_heatmap_data(
     age filter shows). Same dataset and plot filters as _get_tpm_data.
     """
     session = SessionLocal()
-    runs = _sample_runs_subquery()
     try:
         query = (
             session.query(
-                runs.c.runs,
+                Sample.id,
                 Gene.gene_name,
-                SampleGene.tpm,
+                _symbol_tpm(),
                 Sample.genotype,
                 Sample.sex,
                 func.lower(Sample.age_range),
                 func.upper(Sample.age_range),
                 Sample.age_raw,
             )
-            .join(runs, runs.c.sample_id == Sample.id)
             .join(SampleGene, SampleGene.sample_id == Sample.id)
             .join(Gene, Gene.id == SampleGene.gene_id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
@@ -1012,20 +1054,21 @@ def _get_heatmap_data(
         age_conds = _age_conditions(age_ranges)
         if age_conds:
             query = query.filter(or_(*age_conds))
-        rows = query.all()
+        rows = query.group_by(Sample.id, Gene.gene_name).all()
+        labels = _run_labels(session, [row[0] for row in rows])
     finally:
         session.close()
     return pd.DataFrame(
         [
             {
-                "run": run,
+                "run": labels[sample_id],
                 "gene": gene,
                 "TPM": tpm,
                 "genotype": genotype,
                 "sex": sex,
                 "age": _age_label(age_lo, age_hi, age_raw),
             }
-            for run, gene, tpm, genotype, sex, age_lo, age_hi, age_raw in rows
+            for sample_id, gene, tpm, genotype, sex, age_lo, age_hi, age_raw in rows
         ],
         columns=["run", "gene", "TPM", "genotype", "sex", "age"],
     )
@@ -1041,7 +1084,7 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
     session = SessionLocal()
     try:
         rows = (
-            session.query(SampleGene.tpm)
+            session.query(_symbol_tpm())
             .join(Gene, Gene.id == SampleGene.gene_id)
             .join(Sample, Sample.id == SampleGene.sample_id)
             .join(Dataset, Dataset.id == Sample.dataset_id)
@@ -1051,6 +1094,7 @@ def _get_tpm_range(bioproject: str, gene_name: str) -> tuple[float, float]:
                 Sample.genotype.isnot(None),
                 SampleGene.tpm.isnot(None),
             )
+            .group_by(Sample.id)
             .all()
         )
     finally:
@@ -1340,6 +1384,20 @@ def create_genotype_sample_type_filter():
                                 className="mt-2",
                             ),
                             dbc.Checklist(
+                                id="include-wildtype-only",
+                                options=[
+                                    {
+                                        "label": (
+                                            "Include datasets only "
+                                            "containing wild-type samples"
+                                        ),
+                                        "value": "include",
+                                    }
+                                ],
+                                value=["include"],
+                                className="mt-1",
+                            ),
+                            dbc.Checklist(
                                 id="require-wildtype",
                                 options=[
                                     {
@@ -1591,6 +1649,9 @@ def create_plot_selection_row():
                         # the gene search box ({"text", "source", "n"}); set
                         # by assets/gene_paste.js via dash_clientside.set_props.
                         dcc.Store(id="gene-text-submit"),
+                        # Genes the plot and table show. Follows gene-select
+                        # after a short pause (see _GENE_PICK_PAUSE_MS).
+                        dcc.Store(id="plot-genes"),
                     ],
                 ),
                 md=4,
@@ -2076,7 +2137,34 @@ clientside_callback(
     """,
     Input("expression-plot", "figure"),
     State("dataset-selected", "data"),
-    State("gene-select", "value"),
+    State("plot-genes", "data"),
+)
+
+
+# Pause after the last gene pick before the plot and table are redrawn. Long
+# enough to pick several genes in a row, short enough to feel immediate.
+_GENE_PICK_PAUSE_MS = 600
+
+# Copy the gene selection to "plot-genes" once it has been unchanged for
+# _GENE_PICK_PAUSE_MS. Without the pause every pick queued a full heatmap and
+# table, and the final plot waited behind all the outdated ones. Nothing is
+# sent when the plot already shows the selected genes, e.g. after a dataset
+# change, where update_selectors sets both.
+clientside_callback(
+    f"""
+    function(genes, plotted) {{
+        clearTimeout(window.datahubGenePickTimer);
+        if (JSON.stringify(genes || []) !== JSON.stringify(plotted || [])) {{
+            window.datahubGenePickTimer = setTimeout(function() {{
+                window.dash_clientside.set_props(
+                    "plot-genes", {{data: genes || []}}
+                );
+            }}, {_GENE_PICK_PAUSE_MS});
+        }}
+    }}
+    """,
+    Input("gene-select", "value"),
+    Input("plot-genes", "data"),
 )
 
 
@@ -2093,6 +2181,7 @@ clientside_callback(
     Input("scientific-name-select", "value"),
     Input("underlying-variant-select", "value"),
     Input("include-unknown-variant", "value"),
+    Input("include-wildtype-only", "value"),
     Input("require-wildtype", "value"),
     Input("sample-type-select", "value"),
     Input("sex-select", "value"),
@@ -2106,6 +2195,7 @@ def filter_datasets(
     selected_names,
     selected_variants,
     include_unknown_variant,
+    include_wildtype_only,
     require_wildtype,
     selected_types,
     selected_sexes,
@@ -2119,7 +2209,9 @@ def filter_datasets(
     filters, further limited to a chat answer's datasets when a chat link
     set one."""
     hide_notice = not dataset_limit
-    variants_exhausted = not selected_variants and not bool(include_unknown_variant)
+    variants_exhausted = not (
+        selected_variants or include_unknown_variant or include_wildtype_only
+    )
     if not selected_names or variants_exhausted or not selected_types:
         return [], None, "0 datasets", hide_notice
 
@@ -2135,6 +2227,7 @@ def filter_datasets(
         bool(include_unknown_age),
         bool(include_unknown_sex),
         bool(include_unknown_variant),
+        bool(include_wildtype_only),
         bool(require_wildtype),
     )
     rows = _limit_rows(rows, dataset_limit)
@@ -2163,6 +2256,7 @@ def filter_datasets(
     Output("include-unknown-sex", "value"),
     Output("underlying-variant-select", "value"),
     Output("include-unknown-variant", "value"),
+    Output("include-wildtype-only", "value"),
     Output("sample-type-select", "value"),
     Output("age-min-input", "value", allow_duplicate=True),
     Output("age-max-input", "value", allow_duplicate=True),
@@ -2177,8 +2271,9 @@ def apply_url_filters(url_search):
     Only filters named in the URL change. A filter whose requested values
     match none of the dropdown's options is left at its default rather than
     emptied, so a stale or mistyped value cannot hide every dataset. Naming
-    a filter also unticks its "include not provided" box, since the answer
-    was about samples that have that value.
+    a filter also unticks its "include not provided" box (and, for a variant,
+    the "only containing wild-type samples" box), since the answer was about
+    samples that have that value.
     """
     parsed = _parse_url_filters(url_search)
     settings = {
@@ -2203,6 +2298,8 @@ def apply_url_filters(url_search):
         values["sex"],
         unknown_boxes.get("include-unknown-sex", no_update),
         values["underlying_variant"],
+        unknown_boxes.get("include-unknown-variant", no_update),
+        # Unticked together with the variant filter's other "include" box.
         unknown_boxes.get("include-unknown-variant", no_update),
         values["sample_type"],
         round(min_days) if min_days is not None else no_update,
@@ -2452,6 +2549,7 @@ def _pasted_genes_not_added_report(not_in_dataset, unknown):
 
 @callback(
     Output("gene-select", "value"),
+    Output("plot-genes", "data"),
     Output("group-select", "options"),
     Output("group-select", "value"),
     Output("plot-sample-type-select", "options"),
@@ -2480,7 +2578,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
     """
 
     if not bioproject:
-        return [], [], [], [], [], [], [], [], [], url_gene_applied
+        return [], [], [], [], [], [], [], [], [], [], url_gene_applied
 
     genotypes = _get_genotypes(bioproject)
     sample_types = _get_sample_types_for_dataset(bioproject)
@@ -2502,6 +2600,7 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
 
     return (
         default_genes,
+        default_genes,  # plot-genes: draw at once, without the picking pause
         [{"label": g, "value": g} for g in genotypes],
         genotypes,
         [{"label": _readable_sample_type(st), "value": st} for st in sample_types],
@@ -2619,7 +2718,7 @@ def _available_tracks(selected_sexes, selected_age_ranges):
     Output("expression-plot", "style"),
     Output("plot-container", "className"),
     Input("dataset-selected", "data"),
-    Input("gene-select", "value"),
+    Input("plot-genes", "data"),
     Input("group-select", "value"),
     Input("plot-sample-type-select", "value"),
     Input("plot-sex-select", "value"),
@@ -2984,7 +3083,7 @@ def _plot_caption(gene, group_order, df, show_stats):
     Output("tpm-data-table", "children"),
     Output("csv-header", "children"),
     Input("dataset-selected", "data"),
-    Input("gene-select", "value"),
+    Input("plot-genes", "data"),
     Input("group-select", "value"),
     Input("plot-sample-type-select", "value"),
     Input("plot-sex-select", "value"),
@@ -3064,9 +3163,9 @@ def update_table(
         .agg(
             n=("log_tpm", "count"),
             Max=("log_tpm", "max"),
-            Q3=("log_tpm", lambda x: x.quantile(0.75)),
+            Q3=("log_tpm", lambda x: quartiles(x)[2]),
             Median=("log_tpm", "median"),
-            Q1=("log_tpm", lambda x: x.quantile(0.25)),
+            Q1=("log_tpm", lambda x: quartiles(x)[0]),
             Min=("log_tpm", "min"),
         )
         .reset_index()

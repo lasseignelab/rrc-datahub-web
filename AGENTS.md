@@ -195,7 +195,7 @@ If a change would break a normal form:
 2. Propose a design that keeps it.
 3. Break it only if the team agrees (for example, for a measured speed problem), and explain the reason in the migration's docstring and the pull request.
 
-If a value is needed in a combined form for display, such as a sample's runs as `SRR1; SRR2`, join it in the query (for example with `string_agg`), not in the table.
+If a value is needed in a combined form for display, such as a sample's runs as `SRR1; SRR2`, join it when the data is read, not in the table.
 
 ### Query functions
 

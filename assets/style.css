@@ -29,6 +29,12 @@ Global styles
     --Dash-Fill-Interactive-Strong: var(--bs-primary, #3498db);
 }
 
+/* Bootstrap's pink inline code is too faint on the page (3.82:1, WCAG AA needs
+   4.5:1), so use the color of the surrounding text. */
+code {
+    color: inherit;
+}
+
 * {
   box-sizing: border-box;
   }
@@ -43,6 +49,14 @@ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
 a {
 color: var(--teal-deep);
+}
+
+/* Buttons styled as links match the links. The theme's own link color is too
+   light on white (2.4:1; WCAG AA needs 4.5:1). */
+.btn-link {
+    --bs-btn-color: var(--teal-deep);
+    --bs-btn-hover-color: var(--teal-deep);
+    --bs-btn-active-color: var(--teal-deep);
 }
 
 a:focus-visible,

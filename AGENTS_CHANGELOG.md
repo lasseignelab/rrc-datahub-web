@@ -6,12 +6,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-18
 
+### Merge `develop` (wild-type-only datasets, violin quartiles, heatmap gene updates) into `feature/fix-automatic-sample-counts`
+- Conflicts: this changelog (both kept), the `pages/analysis.py` imports, and `tests/test_analysis.py` (both sides' tests kept).
+- `develop` now sums TPM per gene symbol with `group_by(Sample.id, Gene.gene_name)`, so the heatmap's run labels moved out of that query into a second one (see the next entry).
+- (Agent: Claude Opus 5.5)
+
 ### Runs and FASTQ files in their own tables (branch `feature/fix-automatic-sample-counts`)
 - Problem: the first version of this fix (2026-12-15) stored all runs of a sample in one cell (`sample.run` = "SRR1; SRR2", same for the hashes and FASTQ columns), which breaks first normal form. `sample.fastq_ftp` and `sample.fastq_md5` already broke it on `develop`: 293 of 458 runs listed 2 or 3 files in one cell.
 - `migrations/versions/e5f6a7b8c9d0_*.py` replaces `d4e5f6a7b8c9` (widen run columns), which was never deployed. New `run` table (`id`, `sample_id`, `run`, `run_hash`, `read_hash`; one row per SRA run) and `fastq_file` table (`id`, `run_id`, `ftp`, `md5`; one row per file). Existing rows are moved before the five columns are dropped from `sample`. The downgrade moves them back, and stops with an error if a sample has several runs.
 - `db/models.py`: `Run` and `FastqFile` models with relationships; `RUN_SEPARATOR` moved to `pages/analysis.py`, since runs are only joined for display.
 - `etl/load.py`: one `sample` row per BioSample with one `run` row per run and one `fastq_file` row per file (the load stops if a run lists a different number of files and checksums). `bases`, `spots`, `size_mb`, `avg_length` and the dates stay in `sample`, combined across runs as before; the app does not read them. TPM is still the read-weighted mean of a sample's runs.
-- `pages/analysis.py`: heatmap sample labels are the sample's runs joined in the query (`string_agg`, "SRR1; SRR2"); the combined-runs note counts samples with more than one `run` row.
+- `pages/analysis.py`: heatmap sample labels are the sample's runs, read with a second query and joined for display ("SRR1; SRR2"), so they work with `develop`'s per-gene TPM sums and its SQLite tests; the combined-runs note counts samples with more than one `run` row. `tests/test_analysis.py`: `develop`'s SQLite fixture adds a `run` row per sample.
 - `AGENTS.md`: the FASTQ exception is removed; combined values for display are joined in the query, not stored.
 - `tests/test_load.py`: per-run columns are left out of the sample row; FASTQ files are split and paired with their checksums.
 - Deploy: `alembic upgrade head`, then `python -m etl.load` (a reload is required to combine the runs), then copy the database to Render.
@@ -25,9 +30,38 @@ A log of changes made by AI agents in this project, newest first.
 - The joined run columns on this branch are not fixed yet.
 - (Agent: Claude Opus 5.5)
 
+### Analysis page lists wild-type-only datasets (issue #89, branch `feature/fix-missing-human-dataset`)
+- Problem: the Analysis table showed 23 of 24 datasets (9 of 10 human) with no filters changed. PRJNA1207576 was loaded correctly, but all 6 of its samples are `wild-type`, a value deliberately left out of the Underlying variant options (nearly every dataset has wild-type controls, so it would match almost everything). No option or "Include datasets with..." box could match it, and chat links to it opened an empty table.
+- `pages/analysis.py`: new checkbox "Include datasets only containing wild-type samples" (`include-wildtype-only`) under the Underlying variant filter, checked by default. It matches datasets in which every sample is wild-type, so the variant options behave as before. It is a checkbox, not a dropdown option, because wild-type is not a variant. The filter's SQL condition moved to `_variant_condition()`. Chat links that name a variant uncheck it, like the "Not provided" box.
+- `assets/accessibility.js`: the new checkbox gets the same role and accessible-name fixes as the other single checkboxes.
+- `content/about/user-guide.md`: describes the checkbox.
+- `tests/test_analysis.py`: the variant filter on an in-memory SQLite table (CI has no database), clearing all variants, and chat links.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: dropdown fix copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- `assets/style.css`: the "Show all datasets" link-style button, shown after opening a chat link, uses the same color as the site's other links. The theme's color had 2.4:1 contrast on white (WCAG AA needs 4.5:1).
+- (Agent: Claude Opus 5.5)
+
+### Violin plot quartiles match the summary table and CSV (branch `feature/fix-violin-quartiles`, issue #115)
+- Problem: Plotly calculated the violin plot's Q1 and Q3 in the browser with its default method (R's `quantile(type = 5)`), while the table and CSV used pandas (type 7). For values 1 and 2 the plot showed 1.00 and 2.00, the table 1.25 and 1.75.
+- `components/tpm_violin_plot_plotly.py`: new `quartiles()` (pandas' default method), used by the plot and by `update_table` in `pages/analysis.py`. The box is now drawn from these values instead of from the samples. Whiskers keep Plotly's 1.5 IQR rule but use the new quartiles, so in small groups they can end at a different sample. Table and CSV values, p-values, max, median and min are unchanged.
+- `assets/plot_tooltip.js`: the hover box takes Q3, median and Q1 from the box trace, because the violin trace still holds Plotly's own quartiles.
+- `content/about/methodology.md`: documents the quartile method and the whisker rule.
+- `assets/style.css`: inline code takes the color of the surrounding text. The new text has the first inline code on the About page, and Bootstrap's pink failed pa11y's contrast check there (3.82:1; 4.5:1 is needed).
+- `tests/test_tpm_violin_plot_plotly.py`, `tests/test_analysis.py`: box quartiles against pandas for n = 2 and n = 5, table against plot, whiskers with an outlier, a group without samples, and Q1/Q3 in the hover box (browser test). They fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- (Agent: Claude Opus 5.5)
+
 ---
 
 ## 2026-12-16
+
+### Heatmap redraws when genes are added (branch `feature/fix-heatmap-gene-updates`)
+- Problem: adding ABCA11P, ABCA12 and ABCA13 to a heatmap of ABAT and ABCA1 (PRJNA1091688) left the old two-gene heatmap in place, and picking 30 or more genes from the dropdown never drew one. Two causes, both in `pages/analysis.py`:
+  - **Symbols with several Ensembl IDs.** 484 human and 311 mouse gene symbols have more than one Ensembl gene ID (e.g. ABCA11P, CD99), so each sample has several TPM rows for them. `build_expression_matrix` raised "Each sample must have one TPM value per gene", the plot and table callbacks returned HTTP 500, and the page kept the old plot without a message. `_get_heatmap_data`, `_get_tpm_data` and `_get_tpm_range` now sum TPM per sample and symbol in SQL (`_symbol_tpm`). Violin plots, their table and p-values change for these symbols: they used to count each sample once per Ensembl ID.
+  - **One redraw per click.** Every pick queued a full heatmap and table, and the final plot waited behind the outdated ones (about 15 seconds for 45 genes on the 110 runs of PRJNA1225177 with the development server; now under 2). The plot and table read the new `plot-genes` store, which a clientside callback sets once the gene selection has been unchanged for 0.6 seconds (`_GENE_PICK_PAUSE_MS`). `update_selectors` sets it directly, so dataset changes and links draw at once.
+- `tests/test_analysis.py`: query tests on an in-memory SQLite database with a two-ID symbol, a test that a dataset change passes the genes straight to the plot, and a browser test that 30 quick picks give one redraw. All four new tests fail on the old code.
+- `assets/accessibility.js`, `tests/test_accessibility.py`: copied unchanged from `feature/add-skip-to-main-content-links` (see "Analysis page dropdowns exposed as comboboxes" there) so this branch also passes axe DevTools' `label-content-name-mismatch` check.
+- Not changed: `gene_expression_summary` in `db/chat_tools.py` still counts each Ensembl ID as a sample for these symbols.
+- (Agent: Claude Opus 5.5)
 
 ### Analysis page dropdowns exposed as comboboxes (branch `feature/add-skip-to-main-content-links`)
 - Problem: axe DevTools reported `label-content-name-mismatch` (WCAG 2.5.3) on five multi-select dropdowns (Scientific name, Sex, Underlying variant, Sample type, Groups). Their accessible name listed the selection, which can't match the visible text: Dash puts the count in a different order and long selections are cut off with an ellipsis. The rule is off by default in axe-core, so pa11y and default axe runs don't report it.
