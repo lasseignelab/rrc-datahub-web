@@ -50,7 +50,25 @@ from components.tpm_violin_plot_plotly import (
     stat_summary,
 )
 from db.connection import SessionLocal
-from db.models import Dataset, Gene, Sample, SampleGene
+from db.models import Dataset, Gene, Run, Sample, SampleGene
+
+# Joins the run accessions of a sample sequenced in several runs, for display
+# only (the heatmap's sample labels). Not a comma, because the labels are
+# shown in tables downloaded as CSV.
+RUN_SEPARATOR = "; "
+
+
+def _run_labels(session, sample_ids) -> dict[int, str]:
+    """Return each sample's run accessions joined for display ("SRR1; SRR2")."""
+    runs: dict[int, list[str]] = {}
+    for sample_id, run in (
+        session.query(Run.sample_id, Run.run)
+        .filter(Run.sample_id.in_(set(sample_ids)))
+        .order_by(Run.run)
+    ):
+        runs.setdefault(sample_id, []).append(run)
+    return {sample_id: RUN_SEPARATOR.join(acc) for sample_id, acc in runs.items()}
+
 
 dash.register_page(
     __name__,
@@ -1011,7 +1029,7 @@ def _get_heatmap_data(
     try:
         query = (
             session.query(
-                Sample.run,
+                Sample.id,
                 Gene.gene_name,
                 _symbol_tpm(),
                 Sample.genotype,
@@ -1035,19 +1053,20 @@ def _get_heatmap_data(
         if age_conds:
             query = query.filter(or_(*age_conds))
         rows = query.group_by(Sample.id, Gene.gene_name).all()
+        labels = _run_labels(session, [row[0] for row in rows])
     finally:
         session.close()
     return pd.DataFrame(
         [
             {
-                "run": run,
+                "run": labels[sample_id],
                 "gene": gene,
                 "TPM": tpm,
                 "genotype": genotype,
                 "sex": sex,
                 "age": _age_label(age_lo, age_hi, age_raw),
             }
-            for run, gene, tpm, genotype, sex, age_lo, age_hi, age_raw in rows
+            for sample_id, gene, tpm, genotype, sex, age_lo, age_hi, age_raw in rows
         ],
         columns=["run", "gene", "TPM", "genotype", "sex", "age"],
     )
@@ -2042,6 +2061,11 @@ layout = html.Div(
                                     id="table-container",
                                     style={"display": "none"},
                                 ),
+                                # Below both views, because the plot and the
+                                # table list the combined run accessions.
+                                # role=status so it is announced when the
+                                # dataset changes.
+                                html.Div(id="combined-runs-note", role="status"),
                             ],
                             className="section-card",
                         ),
@@ -2591,6 +2615,56 @@ def update_selectors(bioproject, current_genes, url_search, url_gene_applied):
         age_range_opts,
         [opt["value"] for opt in age_range_opts],
         gene_applied,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Callback 4b: dataset -> note when its samples combine several runs
+# ---------------------------------------------------------------------------
+
+
+def _count_combined_samples(bioproject: str) -> tuple[int, int]:
+    """Return (samples combined from several runs, all samples) in a dataset."""
+    session = SessionLocal()
+    try:
+        run_counts = (
+            session.query(func.count(Run.id))
+            .select_from(Sample)
+            .join(Run, Run.sample_id == Sample.id)
+            .join(Dataset, Dataset.id == Sample.dataset_id)
+            .filter(Dataset.bioproject == bioproject)
+            .group_by(Sample.id)
+            .all()
+        )
+    finally:
+        session.close()
+    return sum(count > 1 for (count,) in run_counts), len(run_counts)
+
+
+@callback(
+    Output("combined-runs-note", "children"),
+    Input("dataset-selected", "data"),
+)
+def update_combined_runs_note(bioproject):
+    """Explain why samples list several run accessions, when any do."""
+    if not bioproject:
+        return []
+    combined, total = _count_combined_samples(bioproject)
+    if not combined:
+        return []
+    subject = (
+        "Each sample in this dataset was"
+        if combined == total
+        else f"{combined} of the {total} samples in this dataset were"
+    )
+    return html.P(
+        [
+            f"{subject} sequenced in more than one run; runs are combined into"
+            " one value per sample (see ",
+            html.A("Research methodology", href="/about#methodology"),
+            ").",
+        ],
+        className="plot-caption",
     )
 
 
