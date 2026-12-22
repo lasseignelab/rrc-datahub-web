@@ -77,6 +77,31 @@ outline-offset: 2px;
 min-height: 100vh;
 }
 
+/* Sticky footer: on a page too short to fill the window, the footer sits at
+   the bottom of the window instead of partway up. The main area fills the
+   window under the sticky navbar (68px), and each wrapper down to the page's
+   own root (Dash's page container, its _pages_content, then the page
+   layout) stretches to fill it, so the footer (.info-panel, the last thing
+   on each page) can be pushed down with margin-top: auto. Longer pages are
+   unchanged. */
+#main-content {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 68px);
+}
+
+#main-content > div,
+#_pages_content,
+#_pages_content > div {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+#_pages_content > div > .info-panel {
+  margin-top: auto;
+}
+
 .narrow-margins {
   padding-left: 2rem !important;
   padding-right: 2rem !important;
@@ -846,7 +871,8 @@ Home page
   padding-left: 0 !important;
   padding-right: 0 !important;
   box-sizing: border-box;
-  min-height: 100vh;
+  /* Its height comes from the sticky-footer rules under .app-shell
+     (100vh here made the page 68px too tall, the navbar's height). */
   display: flex;
   flex-direction: column;
 }
@@ -863,58 +889,27 @@ Home page
 
 /* ---- Hero ---- */
 
-.hero-section {
+/* The Home page's two sections are white cards with the same gutter as the
+   other pages' sections (.page-header and .section-card): 24px below the
+   navbar and between cards, 32px from the window's sides, rounded corners
+   and a soft shadow on the grey page. The footer stays full width. */
+.home-page > .hero-section,
+.home-page > .about-card {
+    width: auto;
+    margin: 0 2rem 1.5rem;
+    border: 1px solid rgba(216, 222, 226, 0.5);
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(37, 89, 89, 0.10);
+}
+
+.home-page > .hero-section {
+    /* Wide windows place the New chat button against this card's left
+       edge (.data-chat-toolbar). */
     position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    margin-top: 0;
-    padding-bottom: 80px;
-
-    background: linear-gradient(
-      to bottom,
-      #E2F3F0 0%,
-      #E2F3F0 35%,
-      #E8F5F3 70%,
-      #F0F7F6 85%,
-      #F8FAFA 100%
-  );
-    border: none;
-}
-
-/* Above the absolutely positioned dot pattern, which would otherwise be
-   drawn over the chat box and question field. */
-.hero-section .search-section {
-  position: relative;
-  z-index: 1;
-}
-
-.hero-motif {
-  position: absolute;
-  inset: 0;
-
-  background-image: radial-gradient(
-    var(--teal-deep) 2.1px,
-    transparent 1px
-  );
-
-  background-size: 38px 38px;
-  opacity: 0.10;
-
-  mask-image: radial-gradient(
-    ellipse 100% 90% at 50% 40%,
-    black 0%,
-    black 90%,
-    transparent 100%
-  );
-
-  -webkit-mask-image: radial-gradient(
-    ellipse 100% 90% at 50% 40%,
-    black 0%,
-    black 90%,
-    transparent 100%
-  );
-
-  pointer-events: none;
+    margin-top: 1.5rem;
+    /* Same as the top padding; the About section below adds its own. */
+    padding-bottom: 24px;
+    /* Plain white, from .section-card-full-width (no gradient or dots). */
 }
 
 /* Platform Overview — full-width white section */
@@ -2108,10 +2103,11 @@ Responsive
 }
 
 .data-chat-log {
-  /* Fills the window under the navbar, leaving room for the disclaimer,
-     question field and status line (about 270px in all), so the box and
+  /* Fills the window under the navbar, leaving room for the Home page's
+     gutter above the chat card, the New chat button above the log,
+     disclaimer and question field (about 336px in all), so the box and
      the field stay on one screen; never shorter than 320px. */
-  max-height: max(320px, calc(100vh - 270px));
+  max-height: max(320px, calc(100vh - 336px));
   overflow-y: auto;
   margin-bottom: 6px;
   padding: 12px;
@@ -2177,11 +2173,10 @@ Responsive
   text-align: center;
 }
 
+/* The Ask button sits inside the field's right edge (see .data-chat-ask). */
 .data-chat-input-row {
+  position: relative;
   display: flex;
-  gap: 10px;
-  /* Buttons stay level with the last line as the question field grows. */
-  align-items: flex-end;
 }
 
 .data-chat-input {
@@ -2190,13 +2185,14 @@ Responsive
 }
 
 /* A one-line textarea that assets/data_chat_input.js grows as the user
-   types (up to 200px, then it scrolls). 40px matches the buttons. */
+   types (up to 200px, then it scrolls). */
 textarea.data-chat-input {
   display: block;
   box-sizing: border-box;
   height: 40px;
   min-height: 40px;
-  padding: 6px 12px;
+  /* Room on the right for the Ask button, so text never runs under it. */
+  padding: 6px 48px 6px 12px;
   font-size: 18px;
   line-height: 26px;
   color: var(--ink);
@@ -2212,14 +2208,111 @@ textarea.data-chat-input:focus-visible {
   outline-offset: 1px;
 }
 
-.data-chat-new {
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 16px;
-  font-size: 16px;
+/* Holds the New chat button: above the log at its left on narrow
+   windows. On windows wide enough to fit it beside the 850px chat, it
+   sits near the left edge of the Home page's chat card (.hero-section),
+   level with the top of the log: the card's top padding (1.5rem) is where
+   the log starts. 1240px leaves a clear gap between the button and the
+   log. */
+.data-chat-toolbar {
+  display: flex;
+  justify-content: flex-start;
 }
 
-/* How to send a question, under the field (there is no Ask button). */
+.data-chat-log-area {
+  position: relative;
+}
+
+@media (min-width: 1240px) {
+  /* Let the button be placed against the chat card instead. */
+  .data-chat-log-area {
+    position: static;
+  }
+
+  .data-chat-toolbar {
+    position: absolute;
+    top: 1.5rem;
+    left: 1rem;
+  }
+
+  .data-chat-new {
+    margin-bottom: 0;
+    white-space: nowrap;
+  }
+
+  /* No row above the log here, so the log gets that height back. */
+  .data-chat-log {
+    max-height: max(320px, calc(100vh - 296px));
+  }
+}
+
+/* A quiet text button with a pen icon, as in other chat apps: no border
+   until hovered, so it doesn't compete with the answers. */
+.data-chat-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 10px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.data-chat-new:hover {
+  color: var(--ink);
+  background: #f0f0f0;
+}
+
+.data-chat-new:focus-visible {
+  outline: 2px solid var(--uab-green);
+  outline-offset: 1px;
+}
+
+.data-chat-new .bi {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+/* Round up-arrow button that asks the question, inside the field at its
+   bottom right, so it stays by the last line as the field grows. 28px in a
+   40px field leaves 6px above and below. */
+.data-chat-ask {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  color: #fff;
+  background: var(--uab-green);
+  border: none;
+  border-radius: 50%;
+}
+
+.data-chat-ask:hover {
+  background: var(--uab-green-hover);
+}
+
+.data-chat-ask:focus-visible {
+  outline: 2px solid var(--uab-green);
+  outline-offset: 2px;
+}
+
+/* The arrow's stroke is thin at this size; make it bolder. */
+.data-chat-ask .bi::before {
+  -webkit-text-stroke: 0.5px currentColor;
+}
+
+/* How to send a question from the keyboard, under the field. */
 .data-chat-hint {
   margin: 4px 0 0;
   font-size: 0.85rem;
@@ -2230,24 +2323,6 @@ textarea.data-chat-input:focus-visible {
 /* `hidden` would otherwise lose to Bootstrap's .btn display rule. */
 .data-chat-new[hidden] {
   display: none;
-}
-
-/* On phones the question field gets its own line, buttons under it. */
-@media (max-width: 640px) {
-  .data-chat-input-row {
-    flex-wrap: wrap;
-  }
-
-  .data-chat-input {
-    flex-basis: 100%;
-  }
-}
-
-.data-chat-status {
-  min-height: 1.5rem;
-  margin-top: 8px;
-  text-align: center;
-  color: var(--meta);
 }
 
 /* Questions waiting for the current answer (data_chat.render_queue). */
