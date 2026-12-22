@@ -4,7 +4,7 @@ and its accessible scroll region."""
 from dash import dcc, html
 
 from app import app
-from config import DATASET_COUNT
+from config import DATASET_COUNT, SAMPLE_COUNT
 from pages import downloads
 
 
@@ -38,6 +38,14 @@ def test_dataset_table_lists_every_dataset():
     assert len(rows) == DATASET_COUNT
     # It sits under the page's H2, so it must not add headings of its own.
     assert not [line for line in table.splitlines() if line.startswith("#")]
+
+
+def test_dataset_table_samples_add_up_to_sample_count():
+    """The Samples (n) column agrees with the total shown above the table."""
+    table = downloads._load_markdown("datasets")
+    rows = [line for line in table.splitlines() if line.startswith("| [PRJNA")]
+    counts = [int(row.strip("| ").split("|")[-1]) for row in rows]
+    assert sum(counts) == SAMPLE_COUNT
 
 
 def test_table_scroll_region_is_focusable_and_labelled():

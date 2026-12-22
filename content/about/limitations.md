@@ -24,9 +24,3 @@
 - **Sex is rarely reported.** Only 1 of the 24 datasets in v0.2.0
   (PRJNA857739, mouse) reports sample sex, so filtering by sex excludes most
   datasets.
-- **Samples are counted as sequencing runs.** In two human datasets
-  (PRJNA1225177 and PRJNA891209), each biological sample was sequenced in two
-  runs, and each run is plotted separately. Statistical tests in these
-  datasets therefore count each sample twice, which makes p-values smaller
-  than they should be. Runs will be combined per sample in an upcoming patch
-  release (v0.2.1).
