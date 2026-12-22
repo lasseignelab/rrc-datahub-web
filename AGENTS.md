@@ -258,7 +258,7 @@ python -m etl.load
 
 ## Updating the Render database
 
-After loading data into your local database, copy it to the Render-hosted PostgreSQL database used by the deployed app. Both scripts must be run from the project root, and `pg_dump`/`pg_restore` must be on your `PATH` (installed with PostgreSQL).
+After loading data into your local database, copy it to the Render-hosted PostgreSQL database used by the deployed app. Both scripts must be run from the project root, and `pg_dump`, `pg_restore` and `vacuumdb` must be on your `PATH` (installed with PostgreSQL).
 
 **1. Export the Render database URL.** Copy the **External Database URL** from the Render dashboard (the database's *Connections* section) and export it in your shell:
 
@@ -283,6 +283,14 @@ etl/db_upload.sh
 ```
 
 This runs `pg_restore --clean --if-exists` against `$RENDER_DATABASE_URL`, which **drops and recreates** the existing objects in the Render database, replacing its contents with your local data.
+
+It then runs `vacuumdb --analyze-in-stages` against the same database. A restore does not carry over Postgres's planner statistics, so without this step the restored tables have none and queries can ignore the indexes (for example the gene search index) and stay slow until autovacuum catches up. The first stage finishes in seconds; later stages refine the statistics. vacuumdb is installed with PostgreSQL alongside `pg_restore`.
+
+If you restore by hand instead of with the script, run the same command afterwards:
+
+```bash
+vacuumdb --dbname="$RENDER_DATABASE_URL" --analyze-in-stages
+```
 
 ## Testing
 
