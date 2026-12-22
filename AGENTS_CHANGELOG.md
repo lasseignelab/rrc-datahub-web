@@ -4,6 +4,51 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-22
+
+### Footer sticks to the bottom of short pages (branch `feature/new-chat-pen-icon`)
+- `assets/style.css`: `#main-content` fills the window under the 68px navbar (`min-height: calc(100vh - 68px)`), and Dash's page container, `#_pages_content` and the page's root div are flex columns that stretch to fill it, so the footer (`.info-panel`, the last thing on each page) is pushed to the window's bottom with `margin-top: auto` when the page is shorter than the window. Longer pages are unchanged.
+- `assets/style.css`: removed `min-height: 100vh` from `.home-page`. It didn't allow for the navbar, so the Home page was always 68px taller than the window and scrolled even when its content fit.
+- `tests/test_app.py`: browser test that on a 3000px-tall window the Home page's footer ends at the window's bottom edge and the page doesn't scroll (fails without the fix).
+- Checked Home, Analysis, Downloads and About at 2000px and 700px window heights: on the tall window Home and Downloads end with the footer at the bottom edge; the longer pages are unchanged; no horizontal scroll. The About page has no footer.
+- (Agent: Claude Opus 5.5)
+
+### Up-arrow Ask button in the chat question field (branch `feature/new-chat-pen-icon`)
+- `components/data_chat.py`: new `data-chat-ask` button after the question field, with a Bootstrap Icons up arrow (`bi-arrow-up`, `aria-hidden`) and `aria-label="Ask"`, since it has no visible text. `type="button"`. The "Press Enter to ask" hint stays for keyboard users.
+- `assets/data_chat_input.js`: Enter and the button share a new `send()` (sets `data-chat-send`, shrinks the field once cleared, counts `chat_question`). A click, or Enter/Space on the focused button, asks the question and puts focus back in the field.
+- `assets/style.css`: a 28px round UAB-green button with a white arrow, inside the field's bottom-right corner so it stays by the last line as the field grows; the field has 48px right padding so text never runs under it. Darker on hover; focus outline.
+- `tests/test_data_chat.py`: the button's name and icon; a browser test that it sits inside the field's right edge, sends the question, clears the field and refocuses it.
+- Checked in a headless browser with an empty field and a two-line question.
+- (Agent: Claude Opus 5.5)
+
+### Writing-assistant extensions off in the chat question field (branch `feature/new-chat-pen-icon`)
+- `assets/data_chat_input.js`: sets `data-gramm`, `data-gramm_editor`, `data-enable-grammarly` (Grammarly) and `data-lt-active` (LanguageTool) to `"false"` on `#data-chat-input`, so their buttons and underlines don't cover the question text. Set from the script's existing MutationObserver (renamed `prepareField`), since `dcc.Textarea` has no props for them, so a field Dash re-creates gets them again before it can be focused. The browser's own spell check is left on.
+- `tests/test_data_chat.py`: browser test that the field has all four attributes.
+- (Agent: Claude Opus 5.5)
+
+### "Started a new chat." no longer shown under the chat box (branch `feature/new-chat-pen-icon`)
+- `components/data_chat.py`: the `data-chat-status` line now has `visually-hidden`, so the message is still announced to screen readers (`role="status"`, needed because New chat clears the conversation) but is not shown under the question box. It was the line's only message.
+- `assets/style.css`: removed the `.data-chat-status` rule (its height and margin left a gap); the log-height comments no longer count the status line.
+- `assets/data_chat_scroll.js`: scrolls to show the question form's bottom instead of the hidden status line.
+- `tests/test_data_chat.py`: the status line is `visually-hidden`; the New chat browser test reads the message's text content and checks the line takes no space.
+- (Agent: Claude Opus 5.5)
+
+### Home page hero is plain white (branch `feature/new-chat-pen-icon`)
+- `assets/style.css`: removed the mint-green `linear-gradient` background and the faint teal dot pattern (`.hero-motif`, a `radial-gradient` with a mask) from the Home page's top section, so it is white like the sections below. Removed the `position`/`isolation` on `.hero-section` and the `z-index` on its `.search-section`, which only kept the chat above the dots.
+- `pages/home.py`: removed the decorative `hero-motif` div.
+- `assets/style.css`: `.hero-section` bottom padding cut from 80px to 24px (the same as its top), so the gap between the chat and the About section is 88px instead of 144px (the About section's own 64px top padding is unchanged).
+- (Agent: Claude Opus 5.5)
+
+### Data chat New chat button: pen icon, beside the answers (branch `feature/new-chat-pen-icon`)
+- `components/data_chat.py`: the New chat button moved from the right of the question field to the conversation. The button and the log share a new `data-chat-log-area` wrapper. The button shows a Bootstrap Icons pen (`bi-pencil-square`, `aria-hidden`) before its visible "New chat" text, so its accessible name is unchanged. It is still hidden until there is a conversation.
+- `assets/style.css`: on windows at least 1100px wide the button sits to the left of the log, level with its top, outside the 850px chat so the log and question field stay the same width and lined up. On narrower windows and phones there is no room beside the chat, so it sits above the log at its left, and the log's height allows 40px more for that row. It is a quiet text button (no border; light grey on hover; green focus outline) instead of an outlined Bootstrap button. Rules left over for buttons next to the question field (gap, phone wrap) were removed.
+- `assets/data_chat_scroll.js`: when the page scrolls to show the chat, it keeps the New chat button in view.
+- `tests/test_data_chat.py`: the icon and text; the button is with the log and not in the question form; a browser test that it is left of the log and level with its top at 1300px, and above the log at its left edge at 400px. The layout-order tests now look for the log inside `data-chat-log-area`.
+- Checked in a headless browser at 1300px, 1000px and phone widths, with and without keyboard focus.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-18
 
 ### Merge `develop` (multi-gene chat links, `?gene=` separators and first-load plotting, chat headings) into `feature/fix-automatic-sample-counts`

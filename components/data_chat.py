@@ -2,7 +2,8 @@
 Home-page chat box for asking questions about the DataHub's data.
 
 Flow:
-  type question (the field grows as it fills) -> Enter
+  type question (the field grows as it fills) -> Enter or the Ask (up
+  arrow) button
     -> assets/data_chat_input.js sets the data-chat-send store
     -> submit_question() appends the question to the history store, clears
        the input, and records it as pending (so it shows up immediately)
@@ -14,8 +15,8 @@ Flow:
        "Up next") and ask_next_queued() sends it once that answer arrives,
        so Enter always leads to an answer and turns never interleave
     -> render_log() redraws the conversation from the history store
-    -> [New chat] -> start_new_conversation() clears the history
-       and queue (disabled while an answer is on its way)
+    -> [New chat] (left of the log) -> start_new_conversation() clears the
+       history and queue (disabled while an answer is on its way)
     -> assets/data_chat_scroll.js scrolls the log to the newest exchange
 
 The history store uses session storage, so the conversation survives page
@@ -51,6 +52,8 @@ LOG_ARIA: dict[str, Any] = {
     "aria-live": "polite",
     "aria-label": "Conversation with data assistant",
 }
+ICON_ARIA: dict[str, Any] = {"aria-hidden": "true"}
+ASK_ARIA: dict[str, Any] = {"aria-label": "Ask"}
 
 
 layout = html.Div(
@@ -58,11 +61,34 @@ layout = html.Div(
         # Results first, question box under them, as in a typical chat. The
         # log is a fixed-height scroll box, so the box doesn't move down the
         # page as the conversation grows.
+        # The New chat button (a pen icon and its name, as in other chat
+        # apps) sits to the left of the log, level with its top, when the
+        # window has room beside the chat; otherwise above the log at its
+        # left (assets/style.css). Shown once there is a conversation.
         html.Div(
-            id="data-chat-log",
-            className="data-chat-log",
-            role="log",
-            **LOG_ARIA,
+            [
+                html.Div(
+                    html.Button(
+                        [
+                            # Decorative: the visible text names the button.
+                            html.I(className="bi bi-pencil-square", **ICON_ARIA),
+                            "New chat",
+                        ],
+                        id="data-chat-new",
+                        n_clicks=0,
+                        className="btn data-chat-new",
+                        hidden=True,
+                    ),
+                    className="data-chat-toolbar",
+                ),
+                html.Div(
+                    id="data-chat-log",
+                    className="data-chat-log",
+                    role="log",
+                    **LOG_ARIA,
+                ),
+            ],
+            className="data-chat-log-area",
         ),
         # Directly under the answers it applies to; hidden, like the log,
         # until the first question is asked.
@@ -92,18 +118,22 @@ layout = html.Div(
                             rows=1,
                             className="data-chat-input",
                         ),
-                        # Shown once there is a conversation to clear.
+                        # Sends the question, like Enter (assets/
+                        # data_chat_input.js). Inside the field's right edge,
+                        # as in other chat apps; icon only, so it is named
+                        # with aria-label.
                         html.Button(
-                            "New chat",
-                            id="data-chat-new",
-                            n_clicks=0,
-                            className="btn btn-outline-primary data-chat-new",
-                            hidden=True,
+                            html.I(className="bi bi-arrow-up", **ICON_ARIA),
+                            id="data-chat-ask",
+                            type="button",
+                            className="data-chat-ask",
+                            **ASK_ARIA,
                         ),
                     ],
                     className="data-chat-input-row",
                 ),
-                # Visible, since there is no Ask button to show how to send.
+                # Visible, so keyboard users know Enter asks and Shift+Enter
+                # adds a line.
                 html.P(
                     "Press Enter to ask, or Shift+Enter for a new line.",
                     id="data-chat-input-hint",
@@ -112,7 +142,13 @@ layout = html.Div(
             ],
             className="data-chat-form",
         ),
-        html.Div(id="data-chat-status", className="data-chat-status", role="status"),
+        # Says "Started a new chat." to screen readers when New chat clears
+        # the conversation; hidden from view, since the empty chat shows it.
+        html.Div(
+            id="data-chat-status",
+            className="data-chat-status visually-hidden",
+            role="status",
+        ),
         html.P(
             id="data-chat-queued",
             className="data-chat-queued",

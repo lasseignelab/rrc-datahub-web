@@ -40,6 +40,8 @@ def test_log_and_status_are_announced():
     }
     assert getattr(divs["data-chat-log"], "role", None) == "log"
     assert getattr(divs["data-chat-status"], "role", None) == "status"
+    # Read out, but not shown under the chat box.
+    assert "visually-hidden" in divs["data-chat-status"].className.split()
 
 
 def test_submit_appends_question_and_clears_input():
@@ -267,7 +269,8 @@ def test_home_page_renders_chat_box(dash_duo):
     dash_duo.start_server(app)
     dash_duo.wait_for_element("#data-chat-input")
     assert not dash_duo.find_elements("#gene-search-input")
-    # Enter sends the question; there is no Ask button.
+    # Enter or the up-arrow Ask button sends the question; the old Ask
+    # button next to the field is gone.
     assert not dash_duo.find_elements("#data-chat-submit")
     dash_duo.wait_for_text_to_equal(
         "#data-chat-input-hint", "Press Enter to ask, or Shift+Enter for a new line."
@@ -321,6 +324,48 @@ def _ask(dash_duo, question, expected_count):
     until(
         lambda: len(dash_duo.find_elements(".data-chat-message")) == expected_count,
         timeout=10,
+    )
+
+
+def test_ask_button_is_an_up_arrow_with_a_name():
+    """The icon-only Ask button is named for screen readers."""
+    button = _find_by_id(data_chat.layout, "data-chat-ask")
+    assert button is not None
+    assert button.to_plotly_json()["props"]["aria-label"] == "Ask"
+    assert button.type == "button"
+    icon = button.children
+    assert "bi-arrow-up" in icon.className
+    assert icon.to_plotly_json()["props"]["aria-hidden"] == "true"
+
+
+def test_ask_button_sends_the_question(dash_duo, monkeypatch):
+    """Clicking the arrow asks, clears the field and refocuses it."""
+    from app import app
+
+    monkeypatch.setattr(data_chat, "answer_question", lambda h, q: "An answer.")
+    dash_duo.start_server(app)
+    field = dash_duo.wait_for_element("#data-chat-input")
+    field.send_keys("Which datasets?")
+    button = dash_duo.find_element("#data-chat-ask")
+    assert button.accessible_name == "Ask"
+
+    # Inside the field's right edge, level with its bottom.
+    field_box, button_box = dash_duo.driver.execute_script(
+        "return ['data-chat-input', 'data-chat-ask'].map(function (id) {"
+        "  return document.getElementById(id).getBoundingClientRect(); });"
+    )
+    assert field_box["left"] < button_box["left"]
+    assert button_box["right"] <= field_box["right"]
+    assert field_box["top"] < button_box["top"]
+    assert button_box["bottom"] <= field_box["bottom"]
+
+    button.click()
+    until(lambda: len(dash_duo.find_elements(".data-chat-message")) == 2, 10)
+    assert dash_duo.find_elements(".data-chat-user")[0].text.endswith("Which datasets?")
+    until(lambda: field.get_attribute("value") == "", 5)
+    assert (
+        dash_duo.driver.execute_script("return document.activeElement.id")
+        == "data-chat-input"
     )
 
 
@@ -404,7 +449,10 @@ def test_results_come_before_the_question_box():
         getattr(child, "id", None) or getattr(child, "className", None)
         for child in data_chat.layout.children
     ]
-    assert ids_in_order.index("data-chat-log") < ids_in_order.index("data-chat-form")
+    # The log sits in data-chat-log-area with the New chat button.
+    assert ids_in_order.index("data-chat-log-area") < ids_in_order.index(
+        "data-chat-form"
+    )
 
 
 def test_answer_keeps_log_and_question_box_on_screen(dash_duo, monkeypatch):
@@ -433,7 +481,12 @@ def test_disclaimer_sits_right_under_the_answers_and_starts_hidden():
     """The AI disclaimer follows the log directly and is hidden at first."""
     children = data_chat.layout.children
     ids = [getattr(child, "id", None) for child in children]
-    log_index = ids.index("data-chat-log")
+    # The log is the last thing in data-chat-log-area, after the New chat
+    # button, so the disclaimer comes right after the area.
+    log_index = [getattr(child, "className", None) for child in children].index(
+        "data-chat-log-area"
+    )
+    assert children[log_index].children[-1].id == "data-chat-log"
     assert ids[log_index + 1] == "data-chat-disclaimer"
     assert children[log_index + 1].hidden is True
 
@@ -475,6 +528,81 @@ def test_new_chat_clears_history_queue_and_pending():
     assert data_chat.start_new_conversation(1, None)[2] is no_update
 
 
+def _find_by_id(component, component_id):
+    """Return the component with this id in a Dash layout tree, or None."""
+    if getattr(component, "id", None) == component_id:
+        return component
+    children = getattr(component, "children", None)
+    if not isinstance(children, (list, tuple)):
+        children = [children]
+    for child in children:
+        if hasattr(child, "to_plotly_json"):
+            found = _find_by_id(child, component_id)
+            if found is not None:
+                return found
+    return None
+
+
+def test_new_chat_button_has_a_pen_icon_and_text():
+    """The button shows a decorative pen icon next to its visible name."""
+    button = _find_by_id(data_chat.layout, "data-chat-new")
+    assert button is not None
+    icon, label = button.children
+    assert isinstance(icon, html.I)
+    assert "bi-pencil-square" in icon.className
+    assert icon.to_plotly_json()["props"]["aria-hidden"] == "true"
+    assert label == "New chat"
+
+
+def test_new_chat_button_comes_before_the_log():
+    """The button is with the answers, not by the question field."""
+    area = next(
+        child
+        for child in data_chat.layout.children
+        if getattr(child, "className", "") == "data-chat-log-area"
+    )
+    toolbar, log = area.children
+    assert _find_by_id(toolbar, "data-chat-new") is not None
+    assert log.id == "data-chat-log"
+    form = next(
+        child
+        for child in data_chat.layout.children
+        if getattr(child, "className", "") == "data-chat-form"
+    )
+    assert _find_by_id(form, "data-chat-new") is None
+
+
+def _boxes(dash_duo):
+    """Return the New chat button's and the log's boxes in the window."""
+    return dash_duo.driver.execute_script(
+        "return ['data-chat-new', 'data-chat-log'].map(function (id) {"
+        "  return document.getElementById(id).getBoundingClientRect(); });"
+    )
+
+
+def test_new_chat_button_placement(dash_duo, monkeypatch):
+    """Left of the log at its top when there is room; above it otherwise."""
+    from app import app
+
+    monkeypatch.setattr(data_chat, "answer_question", lambda h, q: "An answer.")
+    dash_duo.start_server(app)
+    dash_duo.driver.set_window_size(1300, 900)
+    _ask(dash_duo, "Which datasets?", 2)
+    new_button = dash_duo.find_element("#data-chat-new")
+    until(new_button.is_displayed, timeout=5)
+    assert new_button.accessible_name == "New chat"
+
+    button_box, log_box = _boxes(dash_duo)
+    assert button_box["right"] <= log_box["left"]
+    assert abs(button_box["top"] - log_box["top"]) < 2
+
+    # A phone-width window has no room beside the chat.
+    dash_duo.driver.set_window_size(400, 900)
+    until(lambda: _boxes(dash_duo)[0]["bottom"] <= _boxes(dash_duo)[1]["top"], 5)
+    button_box, log_box = _boxes(dash_duo)
+    assert abs(button_box["left"] - log_box["left"]) < 2
+
+
 def test_new_chat_button_clears_the_chat(dash_duo, monkeypatch):
     """The button appears with a conversation, clears it, and refocuses."""
     from app import app
@@ -493,7 +621,11 @@ def test_new_chat_button_clears_the_chat(dash_duo, monkeypatch):
     until(lambda: not dash_duo.find_elements(".data-chat-message"), timeout=5)
     until(lambda: not new_button.is_displayed(), timeout=5)
     assert not dash_duo.find_element("#data-chat-log").is_displayed()
-    dash_duo.wait_for_text_to_equal("#data-chat-status", "Started a new chat.")
+    # Announced to screen readers but hidden from view, so read the text
+    # from the page rather than what Selenium sees.
+    status = dash_duo.find_element("#data-chat-status")
+    until(lambda: status.get_attribute("textContent") == "Started a new chat.", 5)
+    assert status.size["height"] <= 1
     assert (
         dash_duo.driver.execute_script("return document.activeElement.id")
         == "data-chat-input"
@@ -550,6 +682,26 @@ def test_question_field_describes_its_keys():
     }
     hint = paragraphs["data-chat-input-hint"]
     assert "Enter" in hint.children and "Shift" in hint.children
+
+
+def test_question_field_turns_off_writing_assistants(dash_duo):
+    """Grammarly and LanguageTool are told to leave the question field alone."""
+    from app import app
+
+    dash_duo.start_server(app)
+    dash_duo.wait_for_element("#data-chat-input")
+    expected = {
+        "data-gramm": "false",
+        "data-gramm_editor": "false",
+        "data-enable-grammarly": "false",
+        "data-lt-active": "false",
+    }
+
+    def field_attributes():
+        field = dash_duo.find_element("#data-chat-input")
+        return {name: field.get_attribute(name) for name in expected}
+
+    until(lambda: field_attributes() == expected, timeout=5)
 
 
 def test_question_field_is_linked_to_its_hint(dash_duo):
