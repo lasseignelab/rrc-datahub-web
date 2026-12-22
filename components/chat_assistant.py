@@ -187,9 +187,69 @@ def build_analysis_link(
     return "/analysis?" + urlencode(params) if params else "/analysis"
 
 
+# Dataset filters an Analysis link can carry (see build_analysis_link).
+_LINK_LIST_FILTERS = ("scientific_name", "sex", "underlying_variant", "sample_type")
+
+
+def _filters_hiding_datasets(arguments: dict) -> list[str]:
+    """Return the link filters that would hide one of the link's datasets.
+
+    The Analysis page shows a dataset only if one of its samples matches
+    every filter, so a filter the named datasets do not match (e.g. a mouse
+    species filter with a human dataset) opened the page with an empty
+    dataset table. A filter is dropped if some named dataset has no sample
+    matching it; if the rest still hide a dataset together, all are dropped.
+    """
+    datasets = [d for d in arguments.get("datasets") or [] if d and d.strip()]
+    filters = {
+        name: arguments[name] for name in _LINK_LIST_FILTERS if arguments.get(name)
+    }
+    ages = {
+        name: arguments[name]
+        for name in ("min_age_days", "max_age_days")
+        if arguments.get(name) is not None
+    }
+    if not datasets or not (filters or ages):
+        return []
+    wanted = {d.strip().upper() for d in datasets}
+
+    def shows_all(link_filters: dict, link_ages: dict) -> bool:
+        found = chat_tools.datasets_with_matching_samples(
+            datasets, link_filters, **link_ages
+        )
+        return found >= wanted
+
+    if shows_all(filters, ages):
+        return []
+    hiding = [name for name in filters if not shows_all({name: filters[name]}, {})]
+    if ages and not shows_all({}, ages):
+        hiding.extend(ages)
+    kept_filters = {k: v for k, v in filters.items() if k not in hiding}
+    kept_ages = {k: v for k, v in ages.items() if k not in hiding}
+    if (kept_filters or kept_ages) and not shows_all(kept_filters, kept_ages):
+        hiding.extend([*kept_filters, *kept_ages])
+    return hiding
+
+
 def _analysis_link(**arguments) -> dict:
-    """Tool wrapper: return the Analysis page URL as a JSON-ready dict."""
-    return {"url": build_analysis_link(**arguments)}
+    """Tool wrapper: return the Analysis page URL as a JSON-ready dict.
+
+    Filters that would hide the answer's datasets are left out of the link,
+    and the result says which, so the answer does not claim them.
+    """
+    dropped = _filters_hiding_datasets(arguments)
+    url = build_analysis_link(
+        **{key: value for key, value in arguments.items() if key not in dropped}
+    )
+    if not dropped:
+        return {"url": url}
+    logger.info("Analysis link dropped filters %s for %s", dropped, arguments)
+    return {
+        "url": url,
+        "note": "Left out these filters because some of the datasets have no "
+        f"samples matching them: {', '.join(dropped)}. Do not describe the "
+        "link as filtered by them.",
+    }
 
 
 # Each tool name maps to the Python function that runs it. The model's
@@ -306,7 +366,9 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
         "several: a heatmap comparing them), and its dataset filters "
         "set to the values given here. Only these filters exist on the Analysis "
         "page; leave out others (e.g. genotype or tissue). Use exact values "
-        "as returned by list_field_values.",
+        "as returned by list_field_values. Filters that some of the datasets "
+        "have no samples for are left out, since they would hide those "
+        "datasets; the result's note names them.",
         {
             "datasets": {
                 **_VALUE_LIST_SCHEMA,

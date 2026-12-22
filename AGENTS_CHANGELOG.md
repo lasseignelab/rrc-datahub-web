@@ -4,7 +4,23 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-22
+
+### Merge `develop` (runs and FASTQ files in their own tables) into `feature/fix-chat-link-filter-mismatch`
+- Conflict in this changelog only: both sides kept. `components/chat_assistant.py` merged without conflicts.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-18
+
+### Data chat links no longer hide the datasets they name (branch `feature/fix-chat-link-filter-mismatch`)
+- Problem: the chat sometimes linked a dataset with a filter it does not match, e.g. `/analysis?gene=AAMP&datasets=PRJNA1225177&scientific_name=Mus+musculus` (a human dataset with a mouse filter). The Analysis table shows a dataset only if one of its samples matches every filter, so the page opened with an empty table and no plot.
+- `db/chat_tools.py`: new `datasets_with_matching_samples()` returns which of the given datasets have a sample matching all the filters (case-insensitive) and age bounds, the same rule as the Analysis table.
+- `components/chat_assistant.py`: the `analysis_link` tool keeps the answer's datasets and leaves out filters that would hide any of them. A filter is dropped if some named dataset has no sample matching it; if the remaining filters still hide a dataset together, they are all dropped. The result then includes a note naming the dropped filters so the answer does not claim them; the tool description says so. No query runs when a link has no filters.
+- `tests/test_chat_tools.py`, `tests/test_chat_assistant.py`: the query's conditions, and link cases (the reported link, matching filters kept, only the hiding filter dropped, no query without filters).
+- Checked on the local database and in a browser: the reported link opened with an empty table; the corrected link (`/analysis?gene=AAMP&datasets=PRJNA1225177`) shows PRJNA1225177 and draws the AAMP plot.
+- (Agent: Claude Opus 5.5)
 
 ### Merge `develop` (multi-gene chat links, `?gene=` separators and first-load plotting, chat headings) into `feature/fix-automatic-sample-counts`
 - Conflict in this changelog only: both sides kept. `components/chat_assistant.py`, `pages/analysis.py` and `tests/test_analysis.py` merged without conflicts.
