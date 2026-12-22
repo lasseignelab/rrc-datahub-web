@@ -903,6 +903,9 @@ Home page
 }
 
 .home-page > .hero-section {
+    /* Wide windows place the New chat button against this card's left
+       edge (.data-chat-toolbar). */
+    position: relative;
     margin-top: 1.5rem;
     /* Same as the top padding; the About section below adds its own. */
     padding-bottom: 24px;
@@ -2206,10 +2209,11 @@ textarea.data-chat-input:focus-visible {
 }
 
 /* Holds the New chat button: above the log at its left on narrow
-   windows, and to the left of the log, level with its top, on windows
-   wide enough to fit it beside the 850px chat inside the Home page's
-   chat card and gutter (see the media query: 850px chat, about 118px for
-   the button on each side, and 122px of card padding and gutter). */
+   windows. On windows wide enough to fit it beside the 850px chat, it
+   sits near the left edge of the Home page's chat card (.hero-section),
+   level with the top of the log: the card's top padding (1.5rem) is where
+   the log starts. 1240px leaves a clear gap between the button and the
+   log. */
 .data-chat-toolbar {
   display: flex;
   justify-content: flex-start;
@@ -2220,11 +2224,15 @@ textarea.data-chat-input:focus-visible {
 }
 
 @media (min-width: 1240px) {
+  /* Let the button be placed against the chat card instead. */
+  .data-chat-log-area {
+    position: static;
+  }
+
   .data-chat-toolbar {
     position: absolute;
-    top: 0;
-    right: 100%;
-    margin-right: 8px;
+    top: 1.5rem;
+    left: 1rem;
   }
 
   .data-chat-new {

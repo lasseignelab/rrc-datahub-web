@@ -581,7 +581,8 @@ def _boxes(dash_duo):
 
 
 def test_new_chat_button_placement(dash_duo, monkeypatch):
-    """Left of the log at its top when there is room; above it otherwise."""
+    """At the card's left, level with the log's top, when there is room;
+    above the log otherwise."""
     from app import app
 
     monkeypatch.setattr(data_chat, "answer_question", lambda h, q: "An answer.")
@@ -595,6 +596,12 @@ def test_new_chat_button_placement(dash_duo, monkeypatch):
     button_box, log_box = _boxes(dash_duo)
     assert button_box["right"] <= log_box["left"]
     assert abs(button_box["top"] - log_box["top"]) < 2
+    # Near the chat card's left edge (16px in from its 1px border).
+    card_left = dash_duo.driver.execute_script(
+        "return document.querySelector('.hero-section')"
+        ".getBoundingClientRect().left;"
+    )
+    assert abs(button_box["left"] - card_left - 17) < 2
 
     # A phone-width window has no room beside the chat.
     dash_duo.driver.set_window_size(400, 900)

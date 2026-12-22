@@ -6,6 +6,12 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-22
 
+### New chat button moved to the chat card's left edge (branch `feature/new-chat-pen-icon`)
+- `assets/style.css`: from 1240px the New chat button is placed against the Home page's chat card (`.hero-section`, now `position: relative`) instead of just left of the log: 1rem in from the card's left edge, and 1.5rem from its top (the card's top padding), so it stays level with the top of the log. `.data-chat-log-area` is `position: static` at that width so the card is the button's containing block. Narrower windows are unchanged (above the log, at its left).
+- `tests/test_data_chat.py`: the placement test also checks that the button is 16px in from the card's border at 1300px.
+- Checked in a headless browser at 1300, 1240, 1000 and 390px.
+- (Agent: Claude Opus 5.5)
+
 ### Footer on the About page (branch `feature/new-chat-pen-icon`)
 - `pages/about.py`: the layout ends with `footer()`, like the Home, Analysis and Downloads pages.
 - `tests/test_about.py`: the layout's last child is the footer. `test_toc_links_point_to_existing_ids` now checks only the table of contents' links, since the footer's email and GitHub links aren't in-page anchors.
