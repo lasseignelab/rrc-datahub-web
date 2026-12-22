@@ -6,6 +6,19 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-22
 
+### Footer on the About page (branch `feature/new-chat-pen-icon`)
+- `pages/about.py`: the layout ends with `footer()`, like the Home, Analysis and Downloads pages.
+- `tests/test_about.py`: the layout's last child is the footer. `test_toc_links_point_to_existing_ids` now checks only the table of contents' links, since the footer's email and GitHub links aren't in-page anchors.
+- Checked in a headless browser at 1300px and 390px: the footer is full width at the bottom, and the sticky "On this page" sidebar stops above it. pa11y: 0 errors on all four pages.
+- (Agent: Claude Opus 5.5)
+
+### Home page sections get the same gutter as the other pages (branch `feature/new-chat-pen-icon`)
+- `assets/style.css`: the Home page's chat section (`.hero-section`) and About section (`.about-card`) are now white cards like the other pages' `.page-header` and `.section-card`: 24px below the navbar and between them, 32px from the window's sides, 8px rounded corners, a light border and the same soft shadow, on the grey page background. The footer stays full width. Removed `overflow: hidden` from `.hero-section` (left from the dot pattern), so it can't clip the New chat button.
+- `assets/style.css`: the New chat button now sits beside the log from 1240px (was 1100px), since the card's padding and the gutter leave less room beside the 850px chat; the log's height allows for the gutter above the card (336px and 296px instead of 310px and 270px).
+- `tests/test_app.py`: browser test that both Home cards are 32px from each side and the footer is full width.
+- Checked in a headless browser at 1300, 1240, 1000 and 390px: the button stays inside the card at every width, and there is no horizontal scroll.
+- (Agent: Claude Opus 5.5)
+
 ### Footer sticks to the bottom of short pages (branch `feature/new-chat-pen-icon`)
 - `assets/style.css`: `#main-content` fills the window under the 68px navbar (`min-height: calc(100vh - 68px)`), and Dash's page container, `#_pages_content` and the page's root div are flex columns that stretch to fill it, so the footer (`.info-panel`, the last thing on each page) is pushed to the window's bottom with `margin-top: auto` when the page is shorter than the window. Longer pages are unchanged.
 - `assets/style.css`: removed `min-height: 100vh` from `.home-page`. It didn't allow for the navbar, so the Home page was always 68px taller than the window and scrolled even when its content fit.

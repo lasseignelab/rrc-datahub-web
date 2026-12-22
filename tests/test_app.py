@@ -81,3 +81,22 @@ def test_footer_sticks_to_the_bottom_of_a_short_page(dash_duo):
     assert dash_duo.driver.execute_script(
         "return document.documentElement.scrollHeight <= window.innerHeight;"
     )
+
+
+def test_home_sections_have_the_page_gutter(dash_duo):
+    """The Home page's chat and About cards sit 32px in from the window's
+    sides, like the other pages' sections; the footer stays full width."""
+    dash_duo.start_server(app)
+    dash_duo.driver.set_window_size(1300, 900)
+    dash_duo.wait_for_element(".about-card")
+    gaps = dash_duo.driver.execute_script(
+        "return ['.hero-section', '.about-card', '.info-panel'].map("
+        "function (selector) {"
+        "  var box = document.querySelector(selector).getBoundingClientRect();"
+        "  return [box.left, document.documentElement.clientWidth - box.right];"
+        "});"
+    )
+    hero, about, footer_panel = gaps
+    assert [round(gap) for gap in hero] == [32, 32]
+    assert [round(gap) for gap in about] == [32, 32]
+    assert [round(gap) for gap in footer_panel] == [0, 0]

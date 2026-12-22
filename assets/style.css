@@ -889,13 +889,24 @@ Home page
 
 /* ---- Hero ---- */
 
-.hero-section {
-    overflow: hidden;
-    margin-top: 0;
+/* The Home page's two sections are white cards with the same gutter as the
+   other pages' sections (.page-header and .section-card): 24px below the
+   navbar and between cards, 32px from the window's sides, rounded corners
+   and a soft shadow on the grey page. The footer stays full width. */
+.home-page > .hero-section,
+.home-page > .about-card {
+    width: auto;
+    margin: 0 2rem 1.5rem;
+    border: 1px solid rgba(216, 222, 226, 0.5);
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(37, 89, 89, 0.10);
+}
+
+.home-page > .hero-section {
+    margin-top: 1.5rem;
     /* Same as the top padding; the About section below adds its own. */
     padding-bottom: 24px;
     /* Plain white, from .section-card-full-width (no gradient or dots). */
-    border: none;
 }
 
 /* Platform Overview — full-width white section */
@@ -2089,11 +2100,11 @@ Responsive
 }
 
 .data-chat-log {
-  /* Fills the window under the navbar, leaving room for the New chat
-     button above it, disclaimer and question field (about
-     310px in all), so the box and the field stay on one screen; never
-     shorter than 320px. */
-  max-height: max(320px, calc(100vh - 310px));
+  /* Fills the window under the navbar, leaving room for the Home page's
+     gutter above the chat card, the New chat button above the log,
+     disclaimer and question field (about 336px in all), so the box and
+     the field stay on one screen; never shorter than 320px. */
+  max-height: max(320px, calc(100vh - 336px));
   overflow-y: auto;
   margin-bottom: 6px;
   padding: 12px;
@@ -2196,7 +2207,9 @@ textarea.data-chat-input:focus-visible {
 
 /* Holds the New chat button: above the log at its left on narrow
    windows, and to the left of the log, level with its top, on windows
-   wide enough to fit it beside the 850px chat (see the media query). */
+   wide enough to fit it beside the 850px chat inside the Home page's
+   chat card and gutter (see the media query: 850px chat, about 118px for
+   the button on each side, and 122px of card padding and gutter). */
 .data-chat-toolbar {
   display: flex;
   justify-content: flex-start;
@@ -2206,7 +2219,7 @@ textarea.data-chat-input:focus-visible {
   position: relative;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1240px) {
   .data-chat-toolbar {
     position: absolute;
     top: 0;
@@ -2221,7 +2234,7 @@ textarea.data-chat-input:focus-visible {
 
   /* No row above the log here, so the log gets that height back. */
   .data-chat-log {
-    max-height: max(320px, calc(100vh - 270px));
+    max-height: max(320px, calc(100vh - 296px));
   }
 }
 
