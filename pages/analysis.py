@@ -602,6 +602,19 @@ def _genes_in_dataset(genes: list[str], bioproject: str | None) -> list[str]:
     return [gene for gene in genes if gene in found]
 
 
+# Other names a hand-written link may use for ?gene= and ?datasets=. The
+# chat's links are built by components.chat_assistant.build_analysis_link,
+# but the model sometimes writes the URL itself and guesses the name (e.g.
+# ?genes=GLIS2, after the analysis_link tool's "genes" argument).
+_GENE_PARAMS = ("gene", "genes")
+_DATASET_PARAMS = ("datasets", "dataset")
+
+
+def _url_values(params: dict[str, list[str]], names: tuple[str, ...]) -> list[str]:
+    """Return the values of every parameter in names, in the order of names."""
+    return [value for name in names for value in params.get(name, [])]
+
+
 def _url_gene_candidates(url_search: str | None) -> list[str]:
     """Return the gene names written in an Analysis URL, in order, deduplicated.
 
@@ -609,10 +622,11 @@ def _url_gene_candidates(url_search: str | None) -> list[str]:
     or spaces (?gene=Pkd1,Pkd2, ?gene=Pkd1;Pkd2, ?gene=Pkd1+Pkd2 or
     ?gene=Pkd1%20Pkd2), and repeated parameters (?gene=Pkd1&gene=Pkd2), the
     same separators the gene search box accepts for a pasted list. Names
-    repeated in any casing are kept once.
+    repeated in any casing are kept once. ?genes= is accepted too
+    (_GENE_PARAMS).
     """
     params = parse_qs((url_search or "").lstrip("?"))
-    return _split_gene_list(" ".join(params.get("gene", [])))
+    return _split_gene_list(" ".join(_url_values(params, _GENE_PARAMS)))
 
 
 def _resolve_url_genes(
@@ -736,12 +750,13 @@ def _parse_url_filters(url_search: str | None) -> dict:
     Keys: "datasets" (upper-cased BioProject accessions from the
     comma-separated ?datasets= list, in the order given), one list per name
     in _URL_LIST_FILTERS, and "min_age_days"/"max_age_days" (float or None).
-    Absent or malformed parameters come back empty or None.
+    Absent or malformed parameters come back empty or None. ?dataset= is
+    accepted too (_DATASET_PARAMS).
     """
     params = parse_qs((url_search or "").lstrip("?"))
     accessions = [
         accession.strip().upper()
-        for raw in params.get("datasets", [])
+        for raw in _url_values(params, _DATASET_PARAMS)
         for accession in raw.split(",")
         if accession.strip()
     ]

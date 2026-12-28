@@ -50,6 +50,21 @@ def test_parse_url_filters_ignores_missing_and_malformed_values():
     assert analysis._parse_url_filters(None)["datasets"] == []
 
 
+def test_hand_written_link_parameter_names_are_accepted():
+    """?genes= and ?dataset= work like ?gene= and ?datasets=.
+
+    The chat model sometimes writes the link itself and uses the
+    analysis_link tool's argument name, e.g. ?genes=GLIS2.
+    """
+    query = "?genes=GLIS2&dataset=prjna1225177"
+    assert analysis._url_gene_candidates(query) == ["GLIS2"]
+    assert analysis._parse_url_filters(query)["datasets"] == ["PRJNA1225177"]
+    # Both names together: ?gene= first, duplicates kept once.
+    both = "?gene=Pkd1&genes=Pkd2,pkd1&datasets=PRJNA1&dataset=PRJNA2,prjna1"
+    assert analysis._url_gene_candidates(both) == ["Pkd1", "Pkd2"]
+    assert analysis._parse_url_filters(both)["datasets"] == ["PRJNA1", "PRJNA2"]
+
+
 def test_match_options_is_case_insensitive_and_keeps_db_spelling():
     """Requested values match dropdown options ignoring case."""
     matched = analysis._match_options(["FEMALE", "other"], ["female", "male"])

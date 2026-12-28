@@ -6,6 +6,13 @@ A log of changes made by AI agents in this project, newest first.
 
 ## 2026-12-28
 
+### Analysis links with `?genes=` or `?dataset=` work (branch `feature/fix-chat-link-filter-mismatch`)
+- Problem: a chat answer about GLIS2 in PRJNA1225177 linked `/analysis?genes=GLIS2&...`, which opened the page with no gene selected. `build_analysis_link` always writes `?gene=`, so the model had written the URL itself (despite the prompt's rule to use analysis_link's url exactly) and used the tool's `genes` argument name.
+- `pages/analysis.py`: `_url_gene_candidates` also reads `?genes=`, and `_parse_url_filters` also reads `?dataset=` (`_GENE_PARAMS`, `_DATASET_PARAMS`, `_url_values`). With both names, the standard one comes first and duplicates are kept once.
+- `tests/test_analysis.py`: the alternative names alone and together with the standard ones.
+- Checked in a headless browser: `/analysis?genes=GLIS2&datasets=PRJNA1225177` selects GLIS2 and draws its violin plot.
+- (Agent: Claude Opus 5.5)
+
 ### Merge `develop` (New chat button, Ask button, Home page gutter, sticky footer, About footer) into `feature/fix-chat-link-filter-mismatch`
 - Conflict in this changelog only: both sides kept. No code conflicts.
 - (Agent: Claude Opus 5.5)
