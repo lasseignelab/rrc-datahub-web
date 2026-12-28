@@ -121,6 +121,10 @@ class _RecordingSession:
         """Ignore the row cap."""
         return self
 
+    def distinct(self):
+        """Ignore DISTINCT."""
+        return self
+
     def all(self):
         """Return the canned rows."""
         return self.rows
@@ -156,3 +160,32 @@ def test_gene_summary_matches_human_and_mouse_spellings(monkeypatch):
     assert "lower(gene.gene_name) = 'vcam1'" in sql
     assert result["groups"][0]["gene"] == "VCAM1"
     assert result["groups"][0]["scientific_name"] == "Homo sapiens"
+
+
+def test_datasets_with_matching_samples_filters_case_insensitively(monkeypatch):
+    """Datasets, every filter field and the age bounds all go in the query."""
+    session = _RecordingSession([("PRJNA1",)])
+    monkeypatch.setattr(chat_tools, "SessionLocal", lambda: session)
+
+    found = chat_tools.datasets_with_matching_samples(
+        [" prjna1 ", "PRJNA2"],
+        {"scientific_name": ["Mus musculus"], "sex": ["female", ""]},
+        min_age_days=30,
+    )
+
+    sql = str(
+        and_(*session.filters).compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert found == {"PRJNA1"}
+    assert "upper(dataset.bioproject) IN ('PRJNA1', 'PRJNA2')" in sql
+    assert "lower(sample.scientific_name) IN ('mus musculus')" in sql
+    assert "lower(sample.sex) IN ('female')" in sql
+    assert "upper(sample.age_range) >= 30" in sql
+
+
+def test_datasets_with_matching_samples_rejects_unknown_fields():
+    """Only whitelisted sample fields can be checked."""
+    with pytest.raises(ValueError):
+        chat_tools.datasets_with_matching_samples(["PRJNA1"], {"run_hash": ["x"]})
