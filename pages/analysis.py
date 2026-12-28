@@ -603,7 +603,7 @@ def _genes_in_dataset(genes: list[str], bioproject: str | None) -> list[str]:
 
 
 # Other names a hand-written link may use for ?gene= and ?datasets=. The
-# chat's links are built by components.chat_assistant.build_analysis_link,
+# chat's links are built by db.datahub_tools.build_analysis_link,
 # but the model sometimes writes the URL itself and guesses the name (e.g.
 # ?genes=GLIS2, after the analysis_link tool's "genes" argument).
 _GENE_PARAMS = ("gene", "genes")
@@ -730,7 +730,7 @@ def _as_gene_list(value) -> list[str]:
 
 
 # Dataset-filter query parameters that the home-page data chat puts in its
-# Analysis page links (built by components.chat_assistant.build_analysis_link).
+# Analysis page links (built by db.datahub_tools.build_analysis_link).
 # Each may repeat, e.g. ?sex=female&sex=male.
 _URL_LIST_FILTERS = ("scientific_name", "sex", "underlying_variant", "sample_type")
 

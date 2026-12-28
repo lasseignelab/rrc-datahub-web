@@ -2,14 +2,12 @@
 
 import json
 from types import SimpleNamespace
-from urllib.parse import parse_qs
 
 import httpx2
 import openai
-import pytest
 
 from components import chat_assistant
-from db import chat_tools
+from db import datahub_tools
 
 
 def _choice(content=None, tool_calls=None, finish_reason="stop", refusal=None):
@@ -215,48 +213,22 @@ def test_missing_key_reports_not_configured_without_calling_api(monkeypatch):
     assert reply == chat_assistant.NOT_CONFIGURED_MESSAGE
 
 
-def test_field_names_match_database_whitelist():
-    """Tool schemas offer exactly the fields the database layer accepts."""
-    assert set(chat_assistant.SAMPLE_FIELD_NAMES) == set(chat_tools.SAMPLE_FIELDS)
+def test_openai_tools_are_the_shared_tool_definitions():
+    """The chat offers exactly the shared tools, with their schemas."""
+    assert [tool["function"]["name"] for tool in chat_assistant.TOOLS] == [
+        spec.name for spec in datahub_tools.TOOL_SPECS
+    ]
+    for tool, spec in zip(chat_assistant.TOOLS, datahub_tools.TOOL_SPECS):
+        assert tool["function"].get("parameters") == spec.input_schema
+        assert tool["function"].get("description") == spec.description
 
 
-def test_every_tool_has_a_function():
-    """Each tool offered to the model can be dispatched."""
-    names = {tool["function"]["name"] for tool in chat_assistant.TOOLS}
-    assert names == set(chat_assistant.TOOL_FUNCTIONS)
-    assert "analysis_link" in names
-
-
-def test_build_analysis_link_encodes_filters():
-    """Analysis links are URL-encoded so Markdown links cannot break."""
-    url = chat_assistant.build_analysis_link(
-        [" prjna1 ", "PRJNA2", "prjna1"],
-        genes=["Pkd1"],
-        sample_type=["kidney (whole)"],
-        min_age_days=30,
+def test_run_tool_keeps_links_relative_on_the_site():
+    """Links in website answers stay relative (/analysis?...)."""
+    result = json.loads(
+        chat_assistant.run_tool("analysis_link", '{"datasets": ["x1"]}')
     )
-    assert url == (
-        "/analysis?gene=Pkd1&datasets=PRJNA1%2CPRJNA2"
-        "&sample_type=kidney+%28whole%29&min_age_days=30"
-    )
-    assert " " not in url and "(" not in url
-    assert chat_assistant.build_analysis_link([]) == "/analysis"
-
-
-def test_build_analysis_link_lists_several_genes():
-    """Several genes go in one comma list, deduplicated, in the given order."""
-    url = chat_assistant.build_analysis_link(
-        ["PRJNA1"], genes=["Pkd1", " Pkd2 ", "pkd1", "", "Lcn2"]
-    )
-    assert url == "/analysis?gene=Pkd1%2CPkd2%2CLcn2&datasets=PRJNA1"
-
-
-def test_build_analysis_link_caps_genes_at_the_heatmap_limit():
-    """A link never selects more genes than the heatmap can draw."""
-    genes = [f"Gene{number}" for number in range(chat_assistant.MAX_LINK_GENES + 5)]
-    url = chat_assistant.build_analysis_link(["PRJNA1"], genes=genes)
-    listed = parse_qs(url.split("?", 1)[1])["gene"][0].split(",")
-    assert listed == genes[: chat_assistant.MAX_LINK_GENES]
+    assert result == {"url": "/analysis?datasets=X1"}
 
 
 def test_prompt_asks_for_every_gene_in_the_link():
@@ -279,13 +251,6 @@ def test_prompt_sends_gene_questions_to_expression_first():
     assert "do not offer the expression check as a follow-up" in prompt
 
 
-def test_filter_example_is_not_a_gene_variant():
-    """The filters example no longer teaches gene symbol -> underlying_variant."""
-    description = str(chat_assistant._FILTERS_SCHEMA["description"])
-    assert "underlying_variant" not in description
-    assert '"tissue": "kidney"' in description
-
-
 def test_prompt_keeps_field_names_out_of_answers():
     """Answers use plain words, not database field names."""
     prompt = chat_assistant.SYSTEM_PROMPT
@@ -298,88 +263,7 @@ def test_prompt_asks_for_bold_lead_ins_not_headings():
     assert "Do not use Markdown headings" in chat_assistant.SYSTEM_PROMPT
 
 
-# --- Analysis links never hide the datasets they name ------------------------
-
-HUMAN, MOUSE = "PRJNA1225177", "PRJNA342113"
-SPECIES = {HUMAN: "homo sapiens", MOUSE: "mus musculus"}
-FEMALE_DATASETS = {MOUSE}
-
-
-def _fake_matching(bioprojects, filters=None, min_age_days=None, max_age_days=None):
-    """Stand-in for chat_tools.datasets_with_matching_samples.
-
-    The human dataset is all Homo sapiens; only the mouse one has female
-    samples; ages always match.
-    """
-    del min_age_days, max_age_days
-    found = set()
-    for bioproject in (b.strip().upper() for b in bioprojects):
-        species = [v.lower() for v in (filters or {}).get("scientific_name", [])]
-        sexes = [v.lower() for v in (filters or {}).get("sex", [])]
-        if species and SPECIES[bioproject] not in species:
-            continue
-        if sexes and ("female" not in sexes or bioproject not in FEMALE_DATASETS):
-            continue
-        found.add(bioproject)
-    return found
-
-
-@pytest.fixture(name="fake_matching")
-def fixture_fake_matching(monkeypatch):
-    """Answer dataset-match checks without a database."""
-    monkeypatch.setattr(chat_tools, "datasets_with_matching_samples", _fake_matching)
-
-
-@pytest.mark.usefixtures("fake_matching")
-def test_link_drops_species_filter_the_dataset_does_not_match():
-    """The reported link: a human dataset with a mouse species filter."""
-    result = chat_assistant.run_tool(
-        "analysis_link",
-        json.dumps(
-            {
-                "datasets": [HUMAN],
-                "genes": ["AAMP"],
-                "scientific_name": ["Mus musculus"],
-            }
-        ),
-    )
-    result = json.loads(result)
-    assert result["url"] == f"/analysis?gene=AAMP&datasets={HUMAN}"
-    assert "scientific_name" in result["note"]
-
-
-@pytest.mark.usefixtures("fake_matching")
-def test_link_keeps_filters_every_dataset_matches():
-    """Matching filters stay, and there is no note."""
-    result = chat_assistant._analysis_link(
-        datasets=[HUMAN], genes=["AAMP"], scientific_name=["Homo sapiens"]
-    )
-    assert result == {
-        "url": f"/analysis?gene=AAMP&datasets={HUMAN}&scientific_name=Homo+sapiens"
-    }
-
-
-@pytest.mark.usefixtures("fake_matching")
-def test_link_drops_only_the_filter_that_hides_a_dataset():
-    """With a human and a mouse dataset, the species filter goes; a filter
-    both match is kept."""
-    dropped = chat_assistant._filters_hiding_datasets(
-        {
-            "datasets": [HUMAN, MOUSE],
-            "scientific_name": ["Mus musculus"],
-            "min_age_days": 30,
-        }
-    )
-    assert dropped == ["scientific_name"]
-
-
-def test_link_without_filters_skips_the_database(monkeypatch):
-    """No filters means nothing to check, so no query runs."""
-
-    def fail(*_args, **_kwargs):
-        raise AssertionError("queried the database")
-
-    monkeypatch.setattr(chat_tools, "datasets_with_matching_samples", fail)
-    assert chat_assistant._analysis_link(datasets=[HUMAN]) == {
-        "url": f"/analysis?datasets={HUMAN}"
-    }
+def test_prompt_includes_the_shared_data_guide():
+    """The website prompt and the MCP server give models the same guidance."""
+    assert datahub_tools.DATA_GUIDE in chat_assistant.SYSTEM_PROMPT
+    assert "relative" in chat_assistant.SYSTEM_PROMPT
