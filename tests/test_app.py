@@ -60,3 +60,43 @@ def test_exposes_flask_server_for_gunicorn():
     import app as app_module
 
     assert app_module.server is app_module.app.server
+
+
+def test_footer_sticks_to_the_bottom_of_a_short_page(dash_duo):
+    """On a window taller than the page, the footer ends at the window's
+    bottom edge instead of partway up, and the page doesn't scroll."""
+    from dash.testing.wait import until
+
+    dash_duo.start_server(app)
+    dash_duo.driver.set_window_size(1300, 3000)
+    dash_duo.wait_for_element(".info-panel")
+
+    def footer_gap():
+        return dash_duo.driver.execute_script(
+            "return window.innerHeight -"
+            " document.querySelector('.info-panel').getBoundingClientRect().bottom;"
+        )
+
+    until(lambda: abs(footer_gap()) < 1, timeout=5)
+    assert dash_duo.driver.execute_script(
+        "return document.documentElement.scrollHeight <= window.innerHeight;"
+    )
+
+
+def test_home_sections_have_the_page_gutter(dash_duo):
+    """The Home page's chat and About cards sit 32px in from the window's
+    sides, like the other pages' sections; the footer stays full width."""
+    dash_duo.start_server(app)
+    dash_duo.driver.set_window_size(1300, 900)
+    dash_duo.wait_for_element(".about-card")
+    gaps = dash_duo.driver.execute_script(
+        "return ['.hero-section', '.about-card', '.info-panel'].map("
+        "function (selector) {"
+        "  var box = document.querySelector(selector).getBoundingClientRect();"
+        "  return [box.left, document.documentElement.clientWidth - box.right];"
+        "});"
+    )
+    hero, about, footer_panel = gaps
+    assert [round(gap) for gap in hero] == [32, 32]
+    assert [round(gap) for gap in about] == [32, 32]
+    assert [round(gap) for gap in footer_panel] == [0, 0]

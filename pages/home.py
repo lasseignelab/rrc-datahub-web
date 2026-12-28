@@ -26,7 +26,6 @@ layout = html.Div(
         # ---- Hero ----
         html.Section(
             [
-                html.Div(className="hero-motif", **{"aria-hidden": "true"}),
                 # The page's one H1, for screen readers and the heading
                 # order; hidden from view so the chat gets the space (the
                 # navbar already shows the name).
