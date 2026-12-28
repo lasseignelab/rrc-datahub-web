@@ -56,7 +56,9 @@ def test_toc_links_point_to_existing_ids():
         for component in find_all(about.layout, component_type)
         if getattr(component, "id", None)
     }
-    links = find_all(about.layout, html.A)
+    # Only the table of contents: the footer's email and GitHub links
+    # aren't in-page anchors.
+    links = find_all(about._table_of_contents(), html.A)
     assert links, "Table of contents has no links"
     for link in links:
         assert link.href.startswith("#")
@@ -100,3 +102,11 @@ def test_datasets_section_links_to_downloads_instead_of_table():
     body = about._load_markdown("datasets")
     assert "| BioProject" not in body
     assert "](/downloads)" in body
+
+
+def test_about_page_has_the_footer():
+    """The About page ends with the same footer as the other pages."""
+    from components.footer import footer
+
+    last = about.layout.children[-1]
+    assert last.className == footer().className == "info-panel"

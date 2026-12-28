@@ -12,6 +12,7 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import dcc, html
 
+from components.footer import footer
 from components.navbar import ABOUT_MENU
 from components.page_header import create_page_header
 from config import DATASET_COUNT, SAMPLE_COUNT, UPDATED, VERSION
@@ -236,5 +237,7 @@ layout = html.Div(
             fluid=True,
             className="py-4 narrow-margins about-page",
         ),
+        # Same footer as the other pages.
+        footer(),
     ]
 )

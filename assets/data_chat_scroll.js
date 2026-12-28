@@ -70,16 +70,18 @@
         if (revealPage) { revealChat(behavior); }
     }
 
-    // Scroll the page just enough to show the log and, under it, the question
-    // box and status line. If they don't all fit in the window, the top of
-    // the log wins, because that is where the newest exchange starts.
+    // Scroll the page just enough to show the log (and the New chat button,
+    // above it or beside its top), and under them the question box and its
+    // hint. If they don't all fit in the window, the top wins, because that
+    // is where the newest exchange starts.
     function revealChat(behavior) {
-        // The status line sits under the question field (it shows e.g.
-        // "Started a new chat.").
-        var form = document.getElementById("data-chat-status") ||
-            document.querySelector(".data-chat-form");
+        var form = document.querySelector(".data-chat-form");
         var margin = 8;
-        var top = log.getBoundingClientRect().top;
+        // The button is hidden (no box) until there is a conversation.
+        var newChat = document.getElementById("data-chat-new");
+        var top = newChat && newChat.offsetParent
+            ? newChat.getBoundingClientRect().top
+            : log.getBoundingClientRect().top;
         var bottom = form ? form.getBoundingClientRect().bottom
             : log.getBoundingClientRect().bottom;
         var delta = 0;
