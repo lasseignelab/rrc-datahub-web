@@ -4,7 +4,30 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-29
+
+### MCP server answers resource template listings (branch `feature/add-mcp-server`)
+- Problem: MCP Inspector reported `-32601 Method not found` for `resources/templates/list`. It asks for resource templates whenever a server offers resources, and the server registered no handler for it.
+- `mcp_server/server.py`: new `list_resource_templates` handler returns an empty list, since every resource has a fixed URI.
+- `tests/test_mcp_server.py`: the in-process client gets an empty template list, not an error.
+- Checked over HTTP with `python -m mcp_server` and the SDK's client.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-28
+
+### MCP server for the DataHub tools, sharing one set of tool definitions with the website chat (branch `feature/add-mcp-server`, from `feature/fix-chat-link-filter-mismatch`)
+- Goal: one MCP server that other AI tools can use (for future plugins), serving the same tools as the home-page data chat. This is steps 1 and 2 of the plan: shared tool definitions, then the server. The website chat still calls the tools directly; switching it to call the MCP server is the next step.
+- Step 1, `db/datahub_tools.py` (new): the tool definitions, moved out of `components/chat_assistant.py` and made provider-neutral. Each `ToolSpec` has a name, title, description, JSON Schema and function. Also moved: `build_analysis_link`, the filter-dropping link logic (`filters_hiding_datasets`, `analysis_link`), `SAMPLE_FIELD_NAMES`, `MAX_LINK_GENES` and `FILTERS_SCHEMA`. New `DATA_GUIDE`: the part of the system prompt every model needs (what the data and fields mean, gene questions, always using analysis_link's url, plain words). New `run_tool()` validates arguments with `jsonschema` (after dropping nulls, also inside `filters`) and returns `{"error": ...}` for unknown tools, schema errors and the queries' ValueError/TypeError. `analysis_link` takes a `site_url` for absolute links.
+- `components/chat_assistant.py`: builds its OpenAI `TOOLS` from `TOOL_SPECS` and calls `datahub_tools.run_tool`. `SYSTEM_PROMPT` is the website's intro, `DATA_GUIDE`, and the website-only rules (relative Markdown link, short answers, no headings). Links stay relative. Checked with one live question (GLIS2 in the largest human dataset): same tools used, relative `?gene=` link.
+- Step 2, `mcp_server/` (new): `server.py` uses the MCP Python SDK's low-level `Server` (mcp 2.3.0; `FastMCP` is `MCPServer` in version 2, which would rebuild schemas from Python signatures and lose the enums and descriptions). It offers the five tools (annotated read-only), `DATA_GUIDE` as its instructions, and five Markdown resources from `content/` (dataset table, methodology, missing values, limitations, how to cite). Tool calls run in a worker thread; unexpected errors are logged and returned as a generic error result; an unknown resource is an invalid-params error. `analysis_link` returns full URLs to `DATAHUB_SITE_URL` (default new `config.SITE_URL`, https://datahub.pkdrrc.lasseigne.org). Streamable HTTP at `/mcp`, stateless with JSON responses, plus `/health`. Host/Origin checks: `MCP_ALLOWED_HOSTS` and `MCP_ALLOWED_ORIGINS`; localhost gets the SDK's checks, and a public address without a list logs a warning. Run with `python -m mcp_server` or `uvicorn mcp_server.server:app`.
+- `requirements.txt`: `mcp==2.3.0` and the dependencies it adds. The newest releases of several were days old (e.g. `sse-starlette` 5.0.0 from 2026-12-27), so each is pinned to its newest release from before 2026-12-14: `python-multipart==0.0.34`, `rpds-py==2026.9.1`, `sse-starlette==3.8.0`, `starlette==1.10.0`, `uvicorn==0.56.0`. `mcp` 2.3.0 is from 2026-10-02 (2.4.1 was five days old).
+- `AGENTS.md`: new "MCP server" section (what it offers, running locally, MCP Inspector, tests, Render deployment with a read-only database user); project layout and environment variable table updated. `.env.example`: the MCP variables. `pages/analysis.py` comments and `tests/test_analysis.py` now point to `db.datahub_tools.build_analysis_link`.
+- Tests: `tests/test_datahub_tools.py` (new; the link and filter tests moved from `test_chat_assistant.py`, plus schema checks, null handling, error results and `site_url`). `tests/test_mcp_server.py` (new): the SDK's `Client` connected in-process (server info and instructions, tools equal the shared definitions, text and structured results, full links and `DATAHUB_SITE_URL`, schema errors, a failure that doesn't leak details, resources, unknown resource), the Host/Origin settings, and `/health` plus a refused Host over HTTP with Starlette's test client. No database needed. `tests/test_chat_assistant.py` keeps the prompt and tool-loop tests and checks its tools equal the shared definitions.
+- `pyproject.toml` and `.mega-linter.yml`: `mcp_server` and `etl` added to isort's first-party packages, so MegaLinter sorts their imports like local isort does (this also clears the old isort warning on `tests/test_load.py`).
+- Checked by hand: `python -m mcp_server` on port 8070 and the SDK's `Client` connecting by URL (server info, `find_datasets` found 10 human datasets, a full Analysis link); a request with a wrong `Host` got 421.
+- (Agent: Claude Opus 5.5)
 
 ### Analysis links with `?genes=` or `?dataset=` work (branch `feature/fix-chat-link-filter-mismatch`)
 - Problem: a chat answer about GLIS2 in PRJNA1225177 linked `/analysis?genes=GLIS2&...`, which opened the page with no gene selected. `build_analysis_link` always writes `?gene=`, so the model had written the URL itself (despite the prompt's rule to use analysis_link's url exactly) and used the tool's `genes` argument name.

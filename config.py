@@ -12,3 +12,7 @@ SAMPLE_COUNT = 397
 # ----------------------------------------------------------
 
 GITHUB_URL = "https://github.com/lasseignelab/rrc-datahub"
+# Public address of the DataHub website. The MCP server (mcp_server/) builds
+# full Analysis page links with it; set DATAHUB_SITE_URL to point them at a
+# preview or local copy instead.
+SITE_URL = "https://datahub.pkdrrc.lasseigne.org"

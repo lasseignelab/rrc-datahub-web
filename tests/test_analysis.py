@@ -13,7 +13,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import app  # registers pages before pages.analysis is imported
-from components.chat_assistant import build_analysis_link
+from db.datahub_tools import build_analysis_link
 from db.models import Base, Dataset, Gene, Run, Sample, SampleGene
 from pages import analysis
 

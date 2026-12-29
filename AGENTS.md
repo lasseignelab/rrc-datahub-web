@@ -13,6 +13,7 @@
 - [Testing](#testing)
 - [Running the app](#running-the-app)
 - [Analytics](#analytics)
+- [MCP server](#mcp-server)
 - [Linting (MegaLinter)](#linting-megalinter)
 - [Code style](#code-style)
 - [Accessibility (ADA Title II / WCAG 2.1 AA)](#accessibility-ada-title-ii--wcag-21-aa)
@@ -51,7 +52,7 @@ Dash + Plotly web application for the RRC DataHub. Built in Python, served via F
 ```
 app.py              # Dash app entry point
 gunicorn.conf.py    # Production server settings (workers, threads, timeout)
-config.py           # Shared constants (VERSION, UPDATED, GITHUB_URL); bump on release
+config.py           # Shared constants (VERSION, UPDATED, GITHUB_URL, SITE_URL); bump on release
 pages/              # Multi-page Dash pages (one file per page)
 content/
   about/            # Markdown copy for the About page (one file per section; start at ####)
@@ -61,6 +62,9 @@ db/
   connection.py     # PostgreSQL connection setup (psycopg2 + python-dotenv)
   queries.py        # SQL query functions
   chat_tools.py     # Read-only queries the data chat assistant calls as tools
+  datahub_tools.py  # Tool definitions shared by the data chat and the MCP server
+mcp_server/         # MCP server serving the DataHub tools to other AI tools
+  server.py         # Tools, resources and the Streamable HTTP app
 assets/
   style.css         # Global CSS
 etl/
@@ -119,8 +123,12 @@ cp .env.example .env
 | `CHEAHA_USER` | Your Cheaha username |
 | `CHEAHA_BASE_PATH` | Remote base path containing `PRJNA*` directories on Cheaha |
 | `STAGING_DIR` | Local directory for ETL-downloaded files (default `staging/`) |
+| `DATAHUB_SITE_URL` | MCP server only. Website that Analysis links point to (default `config.SITE_URL`, the public site). |
+| `MCP_ALLOWED_HOSTS` | MCP server only. Comma-separated `Host` header values to accept, e.g. the Render service's host name. Turns on the server's Host/Origin checks. |
+| `MCP_ALLOWED_ORIGINS` | MCP server only. Comma-separated browser origins to accept. Most AI tools send no `Origin` and aren't affected. |
+| `MCP_HOST` | MCP server only. Address `python -m mcp_server` listens on (default `127.0.0.1`; port from `PORT`, default `8000`). |
 
-Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step. `OPENAI_API_KEY` is required only for the home-page data chat. `GA_MEASUREMENT_ID` is needed only on the production Render service.
+Environment variables will be filled in as needed in subsequent setup steps. The `GITHUB_TOKEN`, `CHEAHA_*`, and `STAGING_DIR` variables are only required when running the ETL load script (`etl/download.py`). The `DB_*` variables are required for both the app and the ETL load step. `OPENAI_API_KEY` is required only for the home-page data chat. `GA_MEASUREMENT_ID` is needed only on the production Render service. The `MCP_*` and `DATAHUB_SITE_URL` variables are used only by the MCP server.
 
 ## Database
 
@@ -362,6 +370,52 @@ To add an event, call `window.datahubTrack("event_name", {param: value})` from t
 **With a GA4 ID (`G-`)** events go straight to GA4 with `gtag("event", ...)`.
 
 Either way, register each parameter as an event-scoped custom dimension in GA4 (Admin → Custom definitions) to use it in reports.
+
+## MCP server
+
+[mcp_server/server.py](mcp_server/server.py) serves the DataHub's data tools over the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so other AI tools (Claude, ChatGPT, Cursor, VS Code and others) can query the data by connecting to a URL. It uses the official MCP Python SDK (`mcp`, version 2) with the Streamable HTTP transport.
+
+**One set of tools.** The tools are defined once in [db/datahub_tools.py](db/datahub_tools.py): each has a name, a description for the model, a JSON Schema for its arguments and the function that runs it. The website's data chat ([components/chat_assistant.py](components/chat_assistant.py)) turns them into OpenAI tools; the MCP server serves them as MCP tools. Add or change a tool there, not in either caller. `datahub_tools.run_tool()` validates arguments against the schema and returns errors as results the model can correct.
+
+| MCP feature | What the server offers |
+|---|---|
+| Tools | `list_field_values`, `find_datasets`, `describe_dataset`, `gene_expression_summary`, `analysis_link`. All read-only (annotated `readOnlyHint`). |
+| Instructions | `datahub_tools.DATA_GUIDE`: what the fields mean, how to handle gene questions, and to always get links from `analysis_link`. The website adds the same text to its system prompt. |
+| Resources | The dataset table and the About page's methodology, missing values, limitations and how-to-cite sections (`datahub://...`), read from `content/`. |
+
+`analysis_link` returns full URLs to `DATAHUB_SITE_URL` from the MCP server, and relative `/analysis?...` links on the website.
+
+**Run it locally** (it reads the same `DB_*` variables as the app):
+
+```bash
+source venv/bin/activate
+python -m mcp_server          # http://127.0.0.1:8000/mcp, health check at /health
+```
+
+To point links at a local copy of the site, set `DATAHUB_SITE_URL=http://localhost:8050`. To try the tools by hand, run [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (`npx @modelcontextprotocol/inspector`), choose the Streamable HTTP transport and connect to `http://127.0.0.1:8000/mcp`.
+
+**Tests.** [tests/test_mcp_server.py](tests/test_mcp_server.py) connects the SDK's own `Client` to the server in-process, and [tests/test_datahub_tools.py](tests/test_datahub_tools.py) covers the shared definitions. Neither needs a database.
+
+**Deploying on Render** (a second web service from this repository, pointed at the same database):
+
+1. Create a read-only database user for it, so the public server can never change the data. In `psql` connected to the Render database as its owner:
+   ```sql
+   CREATE ROLE datahub_mcp LOGIN PASSWORD 'choose-a-password';
+   GRANT CONNECT ON DATABASE render_database TO datahub_mcp;
+   GRANT USAGE ON SCHEMA public TO datahub_mcp;
+   GRANT SELECT ON ALL TABLES IN SCHEMA public TO datahub_mcp;
+   -- Tables recreated by etl/db_upload.sh (pg_restore --clean) keep the grant:
+   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO datahub_mcp;
+   ```
+   Replace `render_database` with the database name. `ALTER DEFAULT PRIVILEGES` applies to tables created by the role that runs it, so run it as the same user that runs `etl/db_upload.sh`. If a restore ever leaves the server without access, run the `GRANT SELECT ON ALL TABLES` line again.
+2. Create a Render web service from this repository:
+   - Build command: `pip install -r requirements.txt`
+   - Start command: `uvicorn mcp_server.server:app --host 0.0.0.0 --port $PORT`
+   - Health check path: `/health`
+3. Set its environment variables: the `DB_*` variables with the read-only user, and `MCP_ALLOWED_HOSTS` set to the service's host name (e.g. `rrc-datahub-mcp.onrender.com`, plus any custom domain). Without `MCP_ALLOWED_HOSTS` the server accepts any `Host` header and logs a warning at startup.
+4. Connect an MCP client to `https://<service host>/mcp` to check it.
+
+The server is stateless (`stateless_http=True`) with JSON responses, so it can run several instances without sticky sessions. It has no sign-in and no rate limit yet; the data is public and each AI tool's users pay for their own model, so add those only if usage calls for it.
 
 ## Linting (MegaLinter)
 
