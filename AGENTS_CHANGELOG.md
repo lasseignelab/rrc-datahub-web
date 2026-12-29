@@ -4,6 +4,17 @@ A log of changes made by AI agents in this project, newest first.
 
 ---
 
+## 2026-12-29
+
+### MCP server answers resource template listings (branch `feature/add-mcp-server`)
+- Problem: MCP Inspector reported `-32601 Method not found` for `resources/templates/list`. It asks for resource templates whenever a server offers resources, and the server registered no handler for it.
+- `mcp_server/server.py`: new `list_resource_templates` handler returns an empty list, since every resource has a fixed URI.
+- `tests/test_mcp_server.py`: the in-process client gets an empty template list, not an error.
+- Checked over HTTP with `python -m mcp_server` and the SDK's client.
+- (Agent: Claude Opus 5.5)
+
+---
+
 ## 2026-12-28
 
 ### MCP server for the DataHub tools, sharing one set of tool definitions with the website chat (branch `feature/add-mcp-server`, from `feature/fix-chat-link-filter-mismatch`)

@@ -202,6 +202,18 @@ async def list_resources(
     )
 
 
+async def list_resource_templates(
+    _ctx: ServerRequestContext, _params: types.PaginatedRequestParams | None
+) -> types.ListResourceTemplatesResult:
+    """Return no resource templates: every resource has a fixed URI.
+
+    Answered anyway because clients such as MCP Inspector ask for templates
+    whenever a server offers resources, and an unregistered method is a
+    "Method not found" error.
+    """
+    return types.ListResourceTemplatesResult(resource_templates=[])
+
+
 async def read_resource(
     _ctx: ServerRequestContext, params: types.ReadResourceRequestParams
 ) -> types.ReadResourceResult:
@@ -238,6 +250,7 @@ def build_server() -> Server:
         on_list_tools=list_tools,
         on_call_tool=call_tool,
         on_list_resources=list_resources,
+        on_list_resource_templates=list_resource_templates,
         on_read_resource=read_resource,
     )
 

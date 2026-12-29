@@ -153,6 +153,15 @@ def test_resources_list_and_read_the_site_text():
     assert read.contents[0].text == text
 
 
+def test_resource_templates_list_is_empty_not_an_error():
+    """MCP Inspector asks for templates; the answer is an empty list."""
+
+    async def templates(client):
+        return await client.list_resource_templates()
+
+    assert _with_client(templates).resource_templates == []
+
+
 def test_every_resource_file_exists():
     """A renamed content file would otherwise only fail when a client reads it."""
     for path in server._RESOURCE_PATHS.values():
